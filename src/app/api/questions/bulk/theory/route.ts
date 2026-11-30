@@ -13,6 +13,20 @@ import { authOptions } from '@/libs/auth';
 
 import prisma from '@/libs/prisma';
 
+type BulkRowResult = {
+  rowNumber: number;
+  question: string;
+  status: 'uploaded' | 'skipped';
+  reason?: string;
+  questionId?: number;
+};
+
+const getRowNumber = (item: any, index: number) => {
+  const parsed = Number(item?.rowNumber);
+
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : index + 2;
+};
+
 const buildQuestionKey = (item: any) => JSON.stringify([
   String(item.question ?? item.Question ?? '').trim(),
   String(item.option1 ?? item.Option1 ?? '').trim(),
@@ -52,6 +66,7 @@ export async function POST(req: Request) {
   const createdByEmail = String(session?.user?.email || '');
 
   const validationErrors: string[] = [];
+  const validationResults: BulkRowResult[] = [];
 
   const existingQuestions = await prisma.questions.findMany({
     where: {
@@ -75,20 +90,32 @@ export async function POST(req: Request) {
   });
 
   const existingKeys = new Set(existingQuestions.map(buildQuestionKey));
+  const seenKeys = new Set(existingKeys);
+  const rowResults: BulkRowResult[] = [];
   let skipped = 0;
 
-  const newUploadData = uploadData.filter((item: any) => {
+  const newUploadData = uploadData.filter((item: any, index: number) => {
 
-    if (existingKeys.has(buildQuestionKey(item))) {
+    const key = buildQuestionKey(item);
+
+    if (seenKeys.has(key)) {
       skipped += 1;
+      rowResults.push({
+        rowNumber: getRowNumber(item, index),
+        question: String(item.Question ?? '').trim(),
+        status: 'skipped',
+        reason: 'Duplicate question already exists or is repeated in this sheet.'
+      });
 
       return false;
     }
 
+    seenKeys.add(key);
+
     return true;
   });
 
-  const uploadItems = await Promise.all(newUploadData.map(async (item: any) => {
+  const uploadItems = await Promise.all(newUploadData.map(async (item: any, index: number) => {
 
     const pcIds = item.PC_ID.toString().split(',').map((id: string) => id.trim());
 
@@ -111,18 +138,40 @@ export async function POST(req: Request) {
     const providedMarks = Number(item.Marks);
 
     if (totalPcTheoryMarks < providedMarks) {
-      validationErrors.push(
-        `Question "${item.Question}" has Marks (${providedMarks}) greater than the total theory marks (${totalPcTheoryMarks}) of its linked PC(s) [${pcIds.join(', ')}]. Please provide correct marks.`
-      );
+      const reason = `Question "${item.Question}" has Marks (${providedMarks}) greater than the total theory marks (${totalPcTheoryMarks}) of its linked PC(s) [${pcIds.join(', ')}]. Please provide correct marks.`;
+
+      validationErrors.push(reason);
+      validationResults.push({
+        rowNumber: getRowNumber(item, index),
+        question: String(item.Question ?? '').trim(),
+        status: 'skipped',
+        reason
+      });
     }
 
     return { item, pcs };
   }));
 
   if (validationErrors.length > 0) {
+    const validationByRow = new Map(
+      validationResults.map((result) => [result.rowNumber, result])
+    );
+
+    const failedResults = uploadData.map((item: any, index: number) => {
+      const rowNumber = getRowNumber(item, index);
+
+      return validationByRow.get(rowNumber) ?? {
+        rowNumber,
+        question: String(item.Question ?? '').trim(),
+        status: 'skipped' as const,
+        reason: 'Upload cancelled because another row failed validation.'
+      };
+    });
+
     return NextResponse.json({
       message: 'Validation failed!',
-      errors: validationErrors
+      errors: validationErrors,
+      results: failedResults
     }, { status: 400 });
   }
 
@@ -178,6 +227,17 @@ export async function POST(req: Request) {
 
   if(result){
 
+    const createdResults: BulkRowResult[] = result.map((question: any, index: number) => ({
+      rowNumber: getRowNumber(newUploadData[index], index),
+      question: String(newUploadData[index]?.Question ?? '').trim(),
+      status: 'uploaded',
+      questionId: question.id
+    }));
+
+    const results = [...rowResults, ...createdResults].sort(
+      (a, b) => a.rowNumber - b.rowNumber
+    );
+
     let storedFileName = null;
 
     try {
@@ -194,14 +254,20 @@ export async function POST(req: Request) {
           qpID,
           questionCount: uploadData.length,
           createdQuestionIds: result.map((question: any) => question.id),
-          skipped
+          skipped,
+          rowResults: results
         }
       });
     } catch (error) {
       console.error('Failed to save temporary bulk upload file', error);
     }
 
-    return NextResponse.json({message: 'Questions uploaded successfully!', skipped, storedFileName})
+    return NextResponse.json({
+      message: 'Questions uploaded successfully!',
+      skipped,
+      storedFileName,
+      results
+    })
   }else{
     return NextResponse.json({message: 'Questions not uploaded!'}, {status: 500})
   }

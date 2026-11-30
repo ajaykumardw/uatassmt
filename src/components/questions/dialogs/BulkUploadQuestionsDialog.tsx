@@ -9,7 +9,7 @@ import Button from '@mui/material/Button'
 import DialogTitle from '@mui/material/DialogTitle'
 import DialogContent from '@mui/material/DialogContent'
 import DialogActions from '@mui/material/DialogActions'
-import { Alert, AlertTitle, Avatar, CircularProgress, Grid, IconButton, LinearProgress, List, ListItem, TablePagination, Typography } from '@mui/material'
+import { Alert, AlertTitle, Avatar, Chip, CircularProgress, Grid, IconButton, LinearProgress, List, ListItem, TablePagination, Typography } from '@mui/material'
 
 // import * as XLSX from 'xlsx';
 
@@ -30,7 +30,6 @@ import { toast } from 'react-toastify'
 
 import { object, string, trim, minLength, optional, check, pipe, safeParse, regex } from "valibot"
 
-import type { InferInput } from 'valibot'
 
 import { useDropzone } from 'react-dropzone'
 
@@ -84,6 +83,14 @@ import { ExpectedTheoryQuestionExcelHeaders } from '@/configs/customDataConfig'
 //   overallCutoffMarks?: string
 // }
 
+type UploadResultRow = {
+  rowNumber: number
+  question: string
+  status: 'pending' | 'uploaded' | 'skipped'
+  reason: string
+  questionId?: number
+}
+
 type QuestionsTypeWithError = {
   Question: { value: string, error: string }
   Option1: { value: string, error: string }
@@ -98,8 +105,6 @@ type QuestionsTypeWithError = {
   NOS_ID: { value: string, error: string }
   PC_ID: { value: string, error: string }
 }
-
-type AddQPDialogData = InferInput<typeof schema>
 
 type BulkUploadQuestionDialogProps = {
   open: boolean
@@ -266,12 +271,16 @@ const BulkUploadQuestionsDialog = ({ open, sscID, qpID, handleClose, updateQuest
   const [data, setData] = useState<any[]>([]);
   const [uploadData, setUploadData] = useState<any[]>([]);
   const [fileInput, setFileInput] = useState<File | null>(null);
+  const [uploadResults, setUploadResults] = useState<UploadResultRow[]>([]);
+  const [uploadComplete, setUploadComplete] = useState(false);
 
   const handleReset = () => {
 
     setData([]);
     setFileInput(null)
     setUploadData([]);
+    setUploadResults([]);
+    setUploadComplete(false);
     handleClose();
   }
 
@@ -287,6 +296,8 @@ const BulkUploadQuestionsDialog = ({ open, sscID, qpID, handleClose, updateQuest
 
       // setFileInput(null);
       setMissingHeaders([]);
+      setUploadResults([]);
+      setUploadComplete(false);
       setLoading(true); // Start loading
       setProgress(0); // Reset progress
       // setData([]);
@@ -306,11 +317,24 @@ const BulkUploadQuestionsDialog = ({ open, sscID, qpID, handleClose, updateQuest
             const sheetName = workbook.SheetNames[0];
             const worksheet = workbook.Sheets[sheetName];
 
-            const jsonData: AddQPDialogData[] = XLSX.utils.sheet_to_json(worksheet);
+            const sheetRows: any[][] = XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: '' });
 
-            const jsonDataWithHeader = XLSX.utils.sheet_to_json(worksheet, { header: 1 });
+            const headers = (sheetRows[0] as string[] | undefined) ?? []; // Assuming first row is headers
 
-            const headers = jsonDataWithHeader[0] as string[]; // Assuming first row is headers
+            const mappedData = sheetRows.slice(1).map((cells: any[], rowIndex: number) => {
+              const row = headers.reduce((accumulator: Record<string, any>, header: string, index: number) => {
+                accumulator[header] = cells[index] ?? '';
+
+                return accumulator;
+              }, {});
+
+              return {
+                rowNumber: rowIndex + 2,
+                ...mapKeys([row])[0]
+              };
+            }).filter((item: any) =>
+              Object.entries(item).some(([key, value]) => key !== 'rowNumber' && value !== '' && value !== null && value !== undefined)
+            );
 
             const expectedHeaders = ExpectedTheoryQuestionExcelHeaders; // Replace with your expected headers
 
@@ -329,8 +353,6 @@ const BulkUploadQuestionsDialog = ({ open, sscID, qpID, handleClose, updateQuest
 
               return;
             }
-
-            const mappedData = mapKeys(jsonData);
 
             // Process questions
             const validatedData = [];
@@ -470,6 +492,23 @@ const BulkUploadQuestionsDialog = ({ open, sscID, qpID, handleClose, updateQuest
               });
             }
 
+            const initialResults: UploadResultRow[] = validatedData.map((item: any) => {
+              const reasons = (item.result?.issues ?? []).map((issue: any) => {
+                const field = issue?.path?.[0]?.key;
+
+                return field ? `${field}: ${issue.message}` : issue.message;
+              }).filter(Boolean);
+
+              return {
+                rowNumber: Number(item.rowNumber),
+                question: String(item.Question ?? ''),
+                status: reasons.length > 0 ? ('skipped' as const) : ('pending' as const),
+                reason: reasons.join('; ')
+              };
+            }).sort((a, b) => a.rowNumber - b.rowNumber);
+
+            setUploadResults(initialResults);
+
             // Transform data
             const filteredData = validatedData.filter(item => item.result.issues === undefined);
 
@@ -579,6 +618,8 @@ const BulkUploadQuestionsDialog = ({ open, sscID, qpID, handleClose, updateQuest
     setData([]);
     setFileInput(null)
     setUploadData([]);
+    setUploadResults([]);
+    setUploadComplete(false);
 
     // handleClose();
   }
@@ -831,6 +872,33 @@ const BulkUploadQuestionsDialog = ({ open, sscID, qpID, handleClose, updateQuest
     </>
   );
 
+  const mergeUploadResults = (serverResults: any[], fallbackReason: string) => {
+    const serverByRow = new Map(
+      serverResults.map((result: UploadResultRow) => [Number(result.rowNumber), result])
+    );
+
+    return uploadResults.map((row) => {
+      if (row.status === 'skipped') return row;
+
+      const serverResult = serverByRow.get(row.rowNumber);
+
+      if (!serverResult) {
+        return {
+          ...row,
+          status: 'skipped' as const,
+          reason: fallbackReason
+        };
+      }
+
+      return {
+        ...row,
+        ...serverResult,
+        status: serverResult.status === 'uploaded' ? 'uploaded' as const : 'skipped' as const,
+        reason: serverResult.reason || ''
+      };
+    }).sort((a, b) => a.rowNumber - b.rowNumber);
+  }
+
   const handleUploadData = async () => {
 
     if (uploadingRef.current) return;
@@ -844,33 +912,40 @@ const BulkUploadQuestionsDialog = ({ open, sscID, qpID, handleClose, updateQuest
 
         const fileBase64 = fileInput ? await readFileAsBase64(fileInput) : '';
 
+        const payloadData = uploadData.map((item) =>
+          Object.fromEntries(Object.entries(item).filter(([key]) => key !== 'result'))
+        );
+
         const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/questions/bulk/theory`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json' // Assuming you're sending JSON data
           },
-          body: JSON.stringify({uploadData, sscID, qpID, fileName: fileInput?.name || '', fileBase64})
+          body: JSON.stringify({uploadData: payloadData, sscID, qpID, fileName: fileInput?.name || '', fileBase64})
         });
 
         if(res.ok){
 
           const resultData = await res.json().catch(() => null);
+          const finalResults = mergeUploadResults(resultData?.results ?? [], 'Uploaded row was not processed.');
 
-          if (resultData?.skipped > 0) {
-            toast.info(`${resultData.skipped} duplicate question(s) skipped.`, {
-              hideProgressBar: false
-            });
-          }
+          setUploadResults(finalResults);
+          setUploadComplete(true);
+          updateQuestionsList();
 
-          toast.success('Questions uploaded successfully!', {
+          const uploadedCount = finalResults.filter((row) => row.status === 'uploaded').length;
+          const skippedCount = finalResults.filter((row) => row.status === 'skipped').length;
+
+          toast.success(`Upload complete: ${uploadedCount} uploaded, ${skippedCount} skipped.`, {
             hideProgressBar: false
           });
 
-          updateQuestionsList();
-          handleReset();
-
         } else {
           const errorData = await res.json().catch(() => null);
+          const finalResults = mergeUploadResults(errorData?.results ?? [], errorData?.message || 'Upload failed.');
+
+          setUploadResults(finalResults);
+          setUploadComplete(true);
 
           if (errorData?.errors?.length > 0) {
             errorData.errors.forEach((error: string) => {
@@ -885,6 +960,10 @@ const BulkUploadQuestionsDialog = ({ open, sscID, qpID, handleClose, updateQuest
           }
         }
       } catch {
+        const finalResults = mergeUploadResults([], 'Upload failed.');
+
+        setUploadResults(finalResults);
+        setUploadComplete(true);
         toast.error('Something went wrong!', {
           hideProgressBar: false
         });
@@ -893,6 +972,12 @@ const BulkUploadQuestionsDialog = ({ open, sscID, qpID, handleClose, updateQuest
         setUploading(false);
       }
     } else {
+      const finalResults = uploadResults.map((row) =>
+        row.status === 'skipped' ? row : { ...row, status: 'skipped' as const, reason: 'No validated data available!' }
+      );
+
+      setUploadResults(finalResults);
+      setUploadComplete(true);
       toast.error('No validated data available!', {
         hideProgressBar: false
       });
@@ -1003,13 +1088,56 @@ const BulkUploadQuestionsDialog = ({ open, sscID, qpID, handleClose, updateQuest
               ) : null}
             </AppReactDropzone>
           </Grid>
+          {uploadComplete && (
+            <Grid item xs={12}>
+              <div className='flex flex-col gap-4'>
+                <Alert severity='info'>
+                  Upload summary: {uploadResults.filter((row) => row.status === 'uploaded').length} uploaded, {uploadResults.filter((row) => row.status === 'skipped').length} skipped out of {uploadResults.length} sheet row(s).
+                </Alert>
+                <div className='overflow-x-auto'>
+                  <table className={`${tableStyles.table} upload-result-table`}>
+                    <thead>
+                      <tr>
+                        <th>Row No.</th>
+                        <th>Question</th>
+                        <th>Status</th>
+                        <th>Details</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {uploadResults.map((row) => (
+                        <tr key={row.rowNumber}>
+                          <td>{row.rowNumber}</td>
+                          <td>{row.question}</td>
+                          <td>
+                            <Chip
+                              size='small'
+                              variant='filled'
+                              color={row.status === 'uploaded' ? 'success' : 'error'}
+                              label={row.status === 'uploaded' ? 'Uploaded' : 'Skipped'}
+                            />
+                          </td>
+                          <td>
+                            {row.reason ||
+                              (row.status === 'uploaded'
+                                ? `Uploaded${row.questionId ? ` (Question ID: ${row.questionId})` : ''}`
+                                : '')}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </Grid>
+          )}
           <Grid item xs={12}>
-            {data.length > 0 ? tableItems : ''}
+            {!uploadComplete && data.length > 0 ? tableItems : ''}
           </Grid>
         </Grid>
       </DialogContent>
       <DialogActions className='justify-center pbs-0 sm:pbe-16 sm:pli-16'>
-        <Button variant='contained' type='submit' onClick={handleUploadData} disabled={loading || uploading || uploadData.length === 0}>
+        <Button variant='contained' type='submit' onClick={handleUploadData} disabled={loading || uploading || uploadComplete || uploadData.length === 0}>
           {(loading || uploading) && <CircularProgress size={20} color='inherit' />}
           Upload Question
         </Button>

@@ -196,6 +196,30 @@ table tbody tr:hover {
 }
 
 
+.upload-result-table {
+  border: 1px solid var(--mui-palette-divider);
+  background-color: var(--mui-palette-background-paper);
+}
+
+.upload-result-table th {
+  background-color: var(--mui-palette-action-hover);
+  color: var(--mui-palette-text-primary);
+  font-weight: 700;
+  white-space: nowrap;
+  border-bottom: 2px solid var(--mui-palette-divider);
+}
+
+.upload-result-table td {
+  color: var(--mui-palette-text-primary);
+  font-weight: 500;
+  vertical-align: top;
+  border-bottom: 1px solid var(--mui-palette-divider);
+}
+
+.upload-result-table tbody tr:hover td {
+  background-color: var(--mui-palette-action-hover);
+}
+
 .report-table {
   margin: 0 24px;
   margin-bottom: 10px;
