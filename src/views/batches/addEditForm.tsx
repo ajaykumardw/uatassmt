@@ -971,7 +971,7 @@ const AddEditBatchForm = ({id, data, sscData, tpData, trainingCenters, schemesDa
                       {trainingPartnerData && trainingPartnerData.length > 0 ? (
                         trainingPartnerData.map((trainingPartner) => (
                           <MenuItem key={trainingPartner.id.toString()} value={trainingPartner.id.toString()}>
-                            {trainingPartner.first_name + " " + trainingPartner.last_name}
+                            {trainingPartner.company_name}
                           </MenuItem>
                         ))
                       ) : (
