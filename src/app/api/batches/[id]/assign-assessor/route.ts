@@ -8,6 +8,7 @@ import { getServerSession } from 'next-auth';
 import { authOptions } from '@/libs/auth';
 
 import prisma from '@/libs/prisma';
+import { isTrainingPartner, sessionHasPermission } from '@/libs/permissions';
 
 
 export async function GET(
@@ -16,13 +17,27 @@ export async function GET(
 ) {
 
   const session = await getServerSession(authOptions);
-  const agencyId = Number(session?.user.agency_id);
+
+  if (!session?.user?.id) {
+    return NextResponse.json({ message: 'Unauthorized' }, { status: 401 })
+  }
+
+  const agencyId = Number(session.user.agency_id);
+  const userId = Number(session.user.id);
+  const isTrainingCenter = session.user.user_type === 'TC';
+  const isTP = isTrainingPartner(session.user);
   const id = Number(context.params.id);
+
+  if ((isTrainingCenter || isTP) && !(await sessionHasPermission(session, 'batch'))) {
+    return NextResponse.json({ message: 'Forbidden' }, { status: 403 })
+  }
 
   const batch = await prisma.batches.findFirst({
     where: {
       id: id,
-      agency_id: agencyId
+      agency_id: agencyId,
+      ...(isTrainingCenter ? { training_centre_id: userId } : {}),
+      ...(isTP ? { training_partner_id: userId } : {})
     },
     include: {
       qualification_pack: true
@@ -51,14 +66,27 @@ export async function POST(
 
   const session = await getServerSession(authOptions);
 
-  // const createdBy = Number(session?.user.id);
+  if (!session?.user?.id) {
+    return NextResponse.json({ message: 'Unauthorized' }, { status: 401 })
+  }
 
-  const agencyId = Number(session?.user?.agency_id);
+  const agencyId = Number(session.user.agency_id);
+  const userId = Number(session.user.id);
+  const isTrainingCenter = session.user.user_type === 'TC';
 
-  const batchExist = await prisma.batches.findUnique({
+  if (isTrainingPartner(session.user)) {
+    return NextResponse.json({ message: 'Training partners cannot assign assessors.' }, { status: 403 })
+  }
+
+  if (isTrainingCenter && !(await sessionHasPermission(session, 'batch'))) {
+    return NextResponse.json({ message: 'Forbidden' }, { status: 403 })
+  }
+
+  const batchExist = await prisma.batches.findFirst({
     where: {
       id: id,
-      agency_id: agencyId
+      agency_id: agencyId,
+      ...(isTrainingCenter ? { training_centre_id: userId, created_by: userId } : {})
     }
   });
 
@@ -66,8 +94,7 @@ export async function POST(
 
     const result = await prisma.batches.update({
       where: {
-        id: id,
-        agency_id: agencyId
+        id: id
       },
       data: {
         assessor_id: Number(assessorId),

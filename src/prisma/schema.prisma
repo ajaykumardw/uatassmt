@@ -1127,3 +1127,30 @@ model payments {
   @@index([payment_date])
   @@map("payments")
 }
+
+/// Module permissions that can be granted by an agency to its training partners
+/// and then forwarded by a training partner to its training centers.
+model permission {
+  id          Int     @id @default(autoincrement())
+  key         String  @unique @map("permission_key") @db.VarChar(100)
+  name        String  @db.VarChar(150)
+  module      String  @db.VarChar(50)
+  description String? @db.VarChar(255)
+
+  @@map("permission")
+}
+
+model user_permission {
+  id             Int      @id @default(autoincrement())
+  user_id        Int
+  permission_key String   @db.VarChar(100)
+  granted_by     Int?
+  created_at     DateTime @default(now()) @db.DateTime(0)
+  updated_at     DateTime @default(now()) @updatedAt @db.DateTime(0)
+
+  @@unique([user_id, permission_key])
+  @@index([user_id])
+  @@index([permission_key])
+  @@index([granted_by])
+  @@map("user_permission")
+}

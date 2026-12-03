@@ -164,10 +164,24 @@ export async function POST(req: Request) {
 
     if (rows) {
 
-      const isPasswordValid = await compare(password, rows.password || '');
+      const isPasswordValid = rows.password ? await compare(password, rows.password) : false;
 
 
       if (isPasswordValid) {
+
+        if (rows.user_type === 'TC' && rows.status !== 1) {
+          return NextResponse.json(
+            {
+              status: 'Error',
+              statusCode: 403,
+              message: 'Your Training Center account is inactive. Please contact your Training Partner.'
+            },
+            {
+              status: 403,
+              statusText: 'Forbidden'
+            }
+          )
+        }
 
         // eslint-disable-next-line @typescript-eslint/no-unused-vars
         const { password: _, ...filteredUserData } = rows

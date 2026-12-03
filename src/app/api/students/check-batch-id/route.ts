@@ -1,11 +1,12 @@
 // Next Imports
 import { NextResponse } from 'next/server';
 
-// import { getServerSession } from 'next-auth';
+import { getServerSession } from 'next-auth';
 
-// import { authOptions } from '@/libs/auth';
+import { authOptions } from '@/libs/auth';
 
 import prisma from '@/libs/prisma';
+import { sessionHasPermission } from '@/libs/permissions';
 
 export async function GET(req: Request) {
 
@@ -13,21 +14,30 @@ export async function GET(req: Request) {
   const id = url.searchParams.get('batchId');
   const isId = url.searchParams.get('isId');
 
-  // const session = await getServerSession(authOptions);
-  // const agencyId = Number(session?.user?.agency_id);
+  const session = await getServerSession(authOptions);
 
-  const whereCondition = {
-    ...(isId && isId == 'true' ? {
-      id: Number(id)
-    } : {
-      batch_name: id?.toString()
-    }),
+  if (!session?.user?.id) {
+    return NextResponse.json({ message: 'Unauthorized' }, { status: 401 })
   }
 
-  if(isId === 'true'){}
+  const agencyId = Number(session.user.agency_id);
+  const userId = Number(session.user.id);
+  const isTrainingCenter = session.user.user_type === 'TC';
 
-  const batchExist = await prisma.batches.findUnique({
-    where: whereCondition,
+  if (isTrainingCenter && !(await sessionHasPermission(session, 'batch'))) {
+    return NextResponse.json({ message: 'Forbidden' }, { status: 403 })
+  }
+
+  const batchExist = await prisma.batches.findFirst({
+    where: {
+      agency_id: agencyId,
+      ...(isTrainingCenter ? { training_centre_id: userId } : {}),
+      ...(isId && isId == 'true' ? {
+        id: Number(id)
+      } : {
+        batch_name: id?.toString()
+      }),
+    },
     select: {
       id: true,
       batch_size: true,
@@ -45,16 +55,11 @@ export async function GET(req: Request) {
 
     const allowedStudents = Number(batchExist.batch_size) - existingStudents;
 
-    console.log("allowedStudents", allowedStudents, existingStudents);
     const totalStudents = existingStudents + allowedStudents;
-
-    console.log("batch size ",batchExist?.batch_size)
 
     const batchSizeNotExceeds = Boolean(totalStudents <= Number(batchExist.batch_size))
 
-    console.log("students Exceeds " + totalStudents, batchSizeNotExceeds)
-
-    return NextResponse.json({isBatchExist: !!batchExist, batchId: batchExist?.id, batchSize: Number(batchExist.batch_size), existingStudentsCount: batchExist?.students.length});
+    return NextResponse.json({isBatchExist: !!batchExist, batchId: batchExist?.id, batchSize: Number(batchExist.batch_size), existingStudentsCount: batchExist?.students.length, batchSizeNotExceeds});
   }
 
   return NextResponse.json({isBatchExist: !!batchExist, batchId: batchExist?.id, batchSize: Number(batchExist?.batch_size) });

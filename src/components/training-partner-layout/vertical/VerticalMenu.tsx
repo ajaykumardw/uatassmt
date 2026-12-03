@@ -17,13 +17,14 @@ import type { getDictionary } from '@/utils/getDictionary'
 import type { VerticalMenuContextProps } from '@menu/components/vertical-menu/Menu'
 
 // Component Imports
-import { Menu, MenuItem } from '@menu/vertical-menu'
+import { Menu, MenuItem, SubMenu } from '@menu/vertical-menu'
 
 // import { GenerateVerticalMenu } from '@components/GenerateMenu'
 
 // Hook Imports
 import { useSettings } from '@core/hooks/useSettings'
 import useVerticalNav from '@menu/hooks/useVerticalNav'
+import { usePermissions } from '@/hooks/usePermissions'
 
 // Styled Component Imports
 import StyledVerticalNavExpandIcon from '@menu/styles/vertical/StyledVerticalNavExpandIcon'
@@ -63,6 +64,7 @@ const VerticalMenu = ({ dictionary, scrollMenu }: Props) => {
   const { settings } = useSettings()
   const params = useParams()
   const { isBreakpointReached } = useVerticalNav()
+  const { hasPermission } = usePermissions()
 
   // Vars
   const { transitionDuration } = verticalNavOptions
@@ -95,6 +97,21 @@ const VerticalMenu = ({ dictionary, scrollMenu }: Props) => {
       >
         <MenuItem href={`/${locale}/training-partner`} icon={<i className='tabler-smart-home' />}>{dictionary['navigation'].dashboard}</MenuItem>
         <MenuItem href={`/${locale}/tc`} icon={<i className='tabler-building-bank' />}>{dictionary['navigation'].tc}</MenuItem>
+        {hasPermission('batch') && (
+          <SubMenu label={dictionary['navigation'].batches} icon={<i className='tabler-stack-2' />}>
+            <MenuItem href={`/${locale}/training-partner/batches`}>{dictionary['navigation'].list}</MenuItem>
+            <MenuItem href={`/${locale}/training-partner/batches/pending`}>Pending</MenuItem>
+            <MenuItem href={`/${locale}/training-partner/batches/today`}>Today</MenuItem>
+            <MenuItem href={`/${locale}/training-partner/batches/completed`}>Completed</MenuItem>
+          </SubMenu>
+        )}
+        {hasPermission('report') && (
+          <SubMenu label='Reports' icon={<i className='tabler-chart-bar' />}>
+            <MenuItem href={`/${locale}/training-partner/reports/pc-wise`}>PC Wise</MenuItem>
+            <MenuItem href={`/${locale}/training-partner/reports/nos`}>NOS</MenuItem>
+            <MenuItem href={`/${locale}/training-partner/reports/candidate-result`}>Candidate Result</MenuItem>
+          </SubMenu>
+        )}
         <MenuItem href={`/${locale}/training-partner/training-resource`} icon={<i className='tabler-git-merge' />}>Training Resources</MenuItem>
         <MenuItem href={`/${locale}/training-partner/invoices`} icon={<i className='tabler-file-description' />}>Invoices</MenuItem>
         {/* <SubMenu label={dictionary['navigation'].agency} icon={<i className='tabler-user' />}>

@@ -67,6 +67,8 @@ import AddUsersDialog from '@/components/users/dialogs/AddUsersDialog'
 import { formatDate } from '@/utils/formateDate'
 import { MenuProps, TableRowLimit, userRoleObj, agencyUsersFilePath } from '@/configs/customDataConfig'
 import ChangePasswordDialog from '@/components/ChangePasswordDialog'
+import PermissionsDialog from '@/components/permissions/PermissionsDialog'
+import TrainingCentersDialog from '@/components/permissions/TrainingCentersDialog'
 import OptionMenu from '@/@core/components/option-menu'
 
 // declare module '@tanstack/table-core' {
@@ -184,6 +186,8 @@ const UserListTable = ({ tableData }: { tableData?: users[] }) => {
   const [roles, setRoles] = useState<role[]>([]);
   const [openChangePassword, setOpenChangePassword] = useState<boolean>(false);
   const [selectedUserId, setSelectedUserId] = useState<number | null>(null);
+  const [permissionsUserId, setPermissionsUserId] = useState<number | null>(null);
+  const [trainingCentersUserId, setTrainingCentersUserId] = useState<number | null>(null);
 
   // Hooks
   const { lang: locale } = useParams()
@@ -226,17 +230,25 @@ const UserListTable = ({ tableData }: { tableData?: users[] }) => {
       },
       columnHelper.accessor('first_name', {
         header: 'User',
-        cell: ({ row }) => (
-          <div className='flex items-center gap-4'>
-            {getAvatar({ avatar: row.original.avatar ? agencyUsersFilePath(row.original.id, row.original.avatar) : '', first_name: (row.original.first_name || '') + ' ' + (row.original.last_name || '') })}
-            <div className='flex flex-col'>
-              <Typography color='text.primary' className='font-medium'>
-                {row.original.first_name + " " + row.original.last_name}
-              </Typography>
-              <Typography variant='body2'>{row.original.user_name}</Typography>
+        cell: ({ row }) => {
+          const personName = [row.original.first_name, row.original.last_name].filter(Boolean).join(' ')
+
+          const displayName = Number(row.original.role_id) === 2
+            ? row.original.company_name || personName
+            : personName
+
+          return (
+            <div className='flex items-center gap-4'>
+              {getAvatar({ avatar: row.original.avatar ? agencyUsersFilePath(row.original.id, row.original.avatar) : '', first_name: displayName })}
+              <div className='flex flex-col'>
+                <Typography color='text.primary' className='font-medium'>
+                  {displayName}
+                </Typography>
+                <Typography variant='body2'>{row.original.user_name}</Typography>
+              </div>
             </div>
-          </div>
-        )
+          )
+        }
       }),
       columnHelper.accessor('role_id', {
         header: 'Role',
@@ -299,9 +311,23 @@ const UserListTable = ({ tableData }: { tableData?: users[] }) => {
                 <i className='tabler-edit text-[22px] text-textSecondary' />
               </IconButton>
             </Link>
+            {Number(row.original.role_id) === 2 && (
+              <IconButton title='Assign Permissions' onClick={() => setPermissionsUserId(row.original.id)}>
+                <i className='tabler-shield-lock text-[22px] text-textSecondary' />
+              </IconButton>
+            )}
             <OptionMenu
               iconClassName='text-textSecondary'
               options={[
+                ...(Number(row.original.role_id) === 2 ? [
+                  {
+                    text: 'Training Centers',
+                    icon: 'tabler-building-community',
+                    menuItemProps: {
+                      onClick: () => setTrainingCentersUserId(row.original.id)
+                    },
+                  },
+                ] : []),
                 {
                   text: 'Change Password',
                   icon: 'tabler-key',
@@ -495,6 +521,8 @@ const UserListTable = ({ tableData }: { tableData?: users[] }) => {
       {/* <AddUserDrawer open={addUserOpen} handleClose={() => setAddUserOpen(!addUserOpen)} /> */}
       <AddUsersDialog rolesData={roles} open={addUserOpen} handleClose={() => setAddUserOpen(!addUserOpen)} />
       <ChangePasswordDialog open={openChangePassword} onClose={() => { setOpenChangePassword(false); setSelectedUserId(null); }} userId={selectedUserId} userType='user' />
+      <PermissionsDialog open={permissionsUserId !== null} onClose={() => setPermissionsUserId(null)} userId={permissionsUserId} />
+      <TrainingCentersDialog open={trainingCentersUserId !== null} onClose={() => setTrainingCentersUserId(null)} userId={trainingCentersUserId} />
     </>
   )
 }

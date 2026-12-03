@@ -95,6 +95,8 @@ import { authOptions } from "@/libs/auth";
 
 import prisma from "@/libs/prisma";
 
+import { isTrainingPartner, sessionHasPermission } from "@/libs/permissions";
+
 import { decrypt } from "@/utils/encryption";
 
 import { agencyImagePath, agencyUsersFilePath, sscImagePath } from "@/configs/customDataConfig";
@@ -206,9 +208,19 @@ export async function GET(
   }
 
   const isAgency = session?.user?.is_master;
+  const isTrainingCenter = session?.user?.user_type === 'TC';
+  const isTP = isTrainingPartner(session.user);
   const agencyName = session?.user?.name;
 
-  if (!isAgency) {
+  if (!isAgency && !isTrainingCenter && !isTP) {
+    return NextResponse.json({
+      status: 'Error',
+      statusCode: 403,
+      message: "Forbidden: Insufficient permissions"
+    }, { status: 403 });
+  }
+
+  if ((isTrainingCenter || isTP) && !(await sessionHasPermission(session, 'report'))) {
     return NextResponse.json({
       status: 'Error',
       statusCode: 403,
@@ -219,9 +231,13 @@ export async function GET(
   const studentId = Number(context.params.id);
 
   const student =
-    await prisma.students.findUnique({
+    await prisma.students.findFirst({
 
-      where: { id: studentId },
+      where: {
+        id: studentId,
+        ...(isTrainingCenter ? { batch: { training_centre_id: Number(session.user.id) } } : {}),
+        ...(isTP ? { batch: { training_partner_id: Number(session.user.id) } } : {})
+      },
 
       include: {
         batch: {

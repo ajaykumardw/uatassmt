@@ -38,7 +38,8 @@ export async function POST(req: NextRequest, { params }: {
       select: {
         id: true,
         assessment_mode: true,
-        question_paper: true
+        question_paper: true,
+        batch_completed: true
       }
     })
 
@@ -46,6 +47,16 @@ export async function POST(req: NextRequest, { params }: {
       return NextResponse.json({
         message: "Batch not found"
       }, {status: 404})
+    }
+
+    if (batchExists.batch_completed === 1) {
+      return NextResponse.json(
+        {
+          success: false,
+          message: "Completed batches cannot generate OMR sheets."
+        },
+        { status: 400 }
+      );
     }
 
     if (!batchExists.question_paper) {

@@ -69,6 +69,7 @@ import { formatDate } from '@/utils/formateDate'
 
 
 import AddEditTCForm from './AddEditTCForm'
+import PermissionsDialog from '@/components/permissions/PermissionsDialog'
 
 import type { UsersType } from '@/types/users/usersType'
 import { MenuProps, TableRowLimit } from '@/configs/customDataConfig'
@@ -185,6 +186,7 @@ const TCListTable = ({ tableData, updateTCList }: { tableData?: users[], updateT
   const [data, setData] = useState(...[tableData])
   const [globalFilter, setGlobalFilter] = useState('')
   const [tcId, setTCId] = useState(0);
+  const [permissionsUserId, setPermissionsUserId] = useState<number | null>(null);
   const [tcEditData, setEditTCData] = useState<UsersType>();
   const [stateData, setStateData] = useState<state[]>([]);
   const [cities, setCityData] = useState<city[]>([]);
@@ -355,9 +357,12 @@ const TCListTable = ({ tableData, updateTCList }: { tableData?: users[], updateT
         cell: ({ row }) => (
           <div className='flex items-center'>
             {/* <Link href={getLocalizedUrl(`tc/${row.original.id}`, locale as Locale)} className='flex'> */}
-              <IconButton onClick={() => handleOnEditClick(row.original.id)}>
-                <i className='tabler-edit text-[22px] text-textSecondary' />
-              </IconButton>
+            <IconButton onClick={() => handleOnEditClick(row.original.id)}>
+              <i className='tabler-edit text-[22px] text-textSecondary' />
+            </IconButton>
+            <IconButton title='Assign Permissions' onClick={() => setPermissionsUserId(row.original.id)}>
+              <i className='tabler-shield-lock text-[22px] text-textSecondary' />
+            </IconButton>
             {/* </Link> */}
             {/* <IconButton>
               <Link href={getLocalizedUrl('apps/user/view', locale as Locale)} className='flex'>
@@ -541,6 +546,7 @@ const TCListTable = ({ tableData, updateTCList }: { tableData?: users[], updateT
       }
       {/* <AddUserDrawer open={addEditTCOpen} handleClose={() => setAddEditTCOpen(!addEditTCOpen)} /> */}
       {/* <AddUsersDialog open={addEditTCOpen} handleClose={() => setAddEditTCOpen(!addEditTCOpen)} /> */}
+      <PermissionsDialog open={permissionsUserId !== null} onClose={() => setPermissionsUserId(null)} userId={permissionsUserId} />
     </>
   )
 }

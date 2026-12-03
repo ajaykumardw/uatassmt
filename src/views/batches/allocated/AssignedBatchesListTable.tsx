@@ -165,6 +165,9 @@ const DebouncedInput = ({
 
 
 // Column Definitions
+const canRemoveAssessor = (assessmentStart?: string | Date | null) =>
+  !assessmentStart || new Date(assessmentStart).getTime() > Date.now()
+
 const columnHelper = createColumnHelper<BatchesTypeWithAction>()
 
 const AssignedBatchesListTable = ({ tableData, updateBatchList }: { tableData?: batches[], assessorData: UsersType[], updateBatchList: () => void }) => {
@@ -340,7 +343,7 @@ const AssignedBatchesListTable = ({ tableData, updateBatchList }: { tableData?: 
       }),
       columnHelper.accessor('action', {
         header: 'Action',
-        cell: ({row}) => (
+        cell: ({row}) => canRemoveAssessor(row.original.assessment_start_datetime) ? (
           <Button
             variant='tonal'
             size='small'
@@ -351,7 +354,7 @@ const AssignedBatchesListTable = ({ tableData, updateBatchList }: { tableData?: 
           >
             {loadingId === row.original.id ? <CircularProgress size={20} color='inherit' /> : 'Unassign'}
           </Button>
-        ),
+        ) : null,
         enableSorting: false
       })
     ],

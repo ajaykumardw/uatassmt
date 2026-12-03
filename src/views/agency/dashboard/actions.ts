@@ -4,13 +4,21 @@ import { getServerSession } from 'next-auth'
 
 import { authOptions } from '@/libs/auth'
 import prisma from '@/libs/prisma'
+import { isTrainingPartner, sessionHasAnyPermission } from '@/libs/permissions'
 import { STUDENT_RESULT } from '@/configs/customDataConfig'
 
 export async function getBatchesByMonth(year: number, month: number, page: number, pageSize: number) {
   const session = await getServerSession(authOptions)
   const agencyId = Number(session?.user?.agency_id)
+  const userId = Number(session?.user?.id)
+  const isTrainingCenter = session?.user?.user_type === 'TC'
+  const isTP = isTrainingPartner(session?.user)
 
-  if (!agencyId) return { rows: [], total: 0, page, pageSize }
+  if (!agencyId || !userId) return { rows: [], total: 0, page, pageSize }
+
+  if ((isTrainingCenter || isTP) && !(await sessionHasAnyPermission(session, ['batch', 'report']))) {
+    return { rows: [], total: 0, page, pageSize }
+  }
 
   const start = new Date(year, month - 1, 1)
   const end = new Date(year, month, 1)
@@ -18,6 +26,8 @@ export async function getBatchesByMonth(year: number, month: number, page: numbe
   const where = {
     agency_id: agencyId,
     deleted_at: null,
+    ...(isTrainingCenter ? { training_centre_id: userId } : {}),
+    ...(isTP ? { training_partner_id: userId } : {}),
     assessment_start_datetime: { gte: start, lt: end },
   }
 

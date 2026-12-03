@@ -20,20 +20,35 @@ import { storageFolders } from "@/configs/customDataConfig";
 
 export async function GET() {
   const session = await getServerSession(authOptions);
-  const agency_id = Number(session?.user?.agency_id);
+
+  if (!session?.user?.id) {
+    return NextResponse.json({ message: 'Unauthorized' }, { status: 401 })
+  }
+
+  const agency_id = Number(session.user.agency_id);
+  const userId = Number(session.user.id);
+  const isTrainingCenter = session.user.user_type === 'TC';
+  const isTrainingPartner = session.user.user_type === 'U' && Number(session.user.role_id) === 2;
+
+  const trainingCenter = isTrainingCenter
+    ? await prisma.users.findUnique({ where: { id: userId }, select: { tp_id: true } })
+    : null
 
   const trainingPartners = await prisma.users.findMany({
     where: {
       master_id: agency_id,
       user_type: 'U',
-      role_id: 2
+      role_id: 2,
+      ...(isTrainingCenter ? { id: Number(trainingCenter?.tp_id) } : {}),
+      ...(isTrainingPartner ? { id: userId } : {})
     },
     orderBy:{
       company_name: "asc"
     }
   });
 
-  return NextResponse.json(trainingPartners);
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  return NextResponse.json(trainingPartners.map(({ password: _password, ...trainingPartner }) => trainingPartner));
 }
 
 

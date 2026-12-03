@@ -14,6 +14,7 @@ type RowType = {
   id: number;
   question_paper?: string | null;
   omr_sheet?: string | null;
+  batch_completed?: number | null;
 };
 
 type Props = {
@@ -292,6 +293,7 @@ const BatchOptionMenu: FC<Props> = ({
 
   const loading = job && (job.status === 'pending' || job.status === 'processing') || false;
   const omrLoading = omrJob && (omrJob.status === 'pending' || omrJob.status === 'processing') || false;
+  const isBatchCompleted = data.batch_completed === 1;
 
   const options = [
     {
@@ -426,10 +428,18 @@ const BatchOptionMenu: FC<Props> = ({
       : []),
   ];
 
+  const filteredOptions = isBatchCompleted
+    ? options.filter(option => option.text === 'View Paper' || option.text === 'View OMR Sheet')
+    : options;
+
+  if (filteredOptions.length === 0) {
+    return null;
+  }
+
   return (
     <OptionMenu
       iconClassName="text-[22px] text-textSecondary"
-      options={options}
+      options={filteredOptions}
     />
   );
 };

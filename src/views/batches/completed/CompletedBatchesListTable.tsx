@@ -5,7 +5,7 @@ import { useEffect, useState, useMemo } from 'react'
 
 // Next Imports
 import Link from 'next/link'
-import { useParams, useRouter } from 'next/navigation'
+import { useParams, usePathname, useRouter } from 'next/navigation'
 
 // MUI Imports
 import Card from '@mui/material/Card'
@@ -186,6 +186,9 @@ const DebouncedInput = ({
 
 
 // Column Definitions
+const canRemoveAssessor = (assessmentStart?: string | Date | null) =>
+  !assessmentStart || new Date(assessmentStart).getTime() > Date.now()
+
 const columnHelper = createColumnHelper<BatchesTypeWithAction>()
 
 const CompletedBatchesListTable = ({ tableData, updateBatchList }: { tableData?: BatchesWithQP[], updateBatchList: () => void }) => {
@@ -194,6 +197,8 @@ const CompletedBatchesListTable = ({ tableData, updateBatchList }: { tableData?:
   // const [addUserOpen, setAddUserOpen] = useState(false)
 
   const router = useRouter();
+  const pathname = usePathname();
+  const isTrainingCenter = pathname.includes('/training-center');
 
   const [rowSelection, setRowSelection] = useState({})
   const [showImportStudents, setShowImportStudents] = useState(false);
@@ -229,7 +234,7 @@ const CompletedBatchesListTable = ({ tableData, updateBatchList }: { tableData?:
     localStorage.setItem("qp_id", row.qualification_pack.id.toString());
     localStorage.setItem("batch_id", row.id.toString());
 
-    router.push(getLocalizedUrl(`students`, locale as Locale))
+    router.push(getLocalizedUrl(isTrainingCenter ? '/training-center/candidates' : 'students', locale as Locale))
 
   }
 
@@ -432,21 +437,22 @@ const CompletedBatchesListTable = ({ tableData, updateBatchList }: { tableData?:
             <Typography color='text.primary' >
               {row.original.assessor?.first_name} {row.original.assessor?.last_name}
             </Typography>
-            {row.original.assessor && row.original.assessor.id ? (
-              <Tooltip title='Remove Assessor'>
-                <CustomIconButton
-                  variant='tonal'
-                  size='small'
-                  color='error'
-                  onClick={() => handleRemoveAssessor(row.original.id)}
-                  className='is-full sm:is-auto'
-                  disabled={loadingId === row.original.id}
-                >
-                  {loadingId === row.original.id ? <CircularProgress size={20} color='inherit' /> : <i className='tabler-trash' />}
-                </CustomIconButton>
-              </Tooltip>
-            ) :
-            (
+            {row.original.assessor?.id ? (
+              canRemoveAssessor(row.original.assessment_start_datetime) ? (
+                <Tooltip title='Remove Assessor'>
+                  <CustomIconButton
+                    variant='tonal'
+                    size='small'
+                    color='error'
+                    onClick={() => handleRemoveAssessor(row.original.id)}
+                    className='is-full sm:is-auto'
+                    disabled={loadingId === row.original.id}
+                  >
+                    {loadingId === row.original.id ? <CircularProgress size={20} color='inherit' /> : <i className='tabler-trash' />}
+                  </CustomIconButton>
+                </Tooltip>
+              ) : null
+            ) : (
               <Button
                 variant='tonal'
                 size='small'
@@ -650,7 +656,7 @@ const CompletedBatchesListTable = ({ tableData, updateBatchList }: { tableData?:
             >
               Import Students
             </Button>
-            <Link href={getLocalizedUrl('batches/create', locale as Locale)} className='flex'>
+            <Link href={getLocalizedUrl(isTrainingCenter ? '/training-center/batches/create' : 'batches/create', locale as Locale)} className='flex'>
               <Button
                 variant='contained'
                 startIcon={<i className='tabler-plus' />}

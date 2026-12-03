@@ -21,6 +21,7 @@ import { format } from "date-fns";
 import prisma from "@/libs/prisma";
 
 import { authOptions } from "@/libs/auth";
+import { isTrainingPartner, sessionHasPermission } from "@/libs/permissions";
 
 import { getAgencyImagePath } from "@/configs/customDataConfig";
 import { getFY } from "@/utils/getFY";
@@ -118,6 +119,17 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    if ((session.user.user_type === 'TC' || isTrainingPartner(session.user)) && !(await sessionHasPermission(session, 'report'))) {
+
+      return NextResponse.json(
+        {
+          success: false,
+          message: "Forbidden"
+        },
+        { status: 403 }
+      );
+    }
+
     if (!candidateId) {
 
       return NextResponse.json(
@@ -185,9 +197,11 @@ export async function POST(req: NextRequest) {
     const t3 = now();
 
     const candidate =
-      await prisma.students.findUnique({
+      await prisma.students.findFirst({
         where: {
-          id: candidateId
+          id: candidateId,
+          ...(session.user.user_type === 'TC' ? { batch: { training_centre_id: Number(session.user.id) } } : {}),
+          ...(isTrainingPartner(session.user) ? { batch: { training_partner_id: Number(session.user.id) } } : {})
         },
         select: {
           id: true,

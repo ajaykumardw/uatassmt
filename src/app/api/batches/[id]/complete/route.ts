@@ -9,6 +9,7 @@ import { format } from 'date-fns';
 import { authOptions } from '@/libs/auth';
 
 import prisma from '@/libs/prisma';
+import { isTrainingPartner, sessionHasPermission } from '@/libs/permissions';
 
 import { updateCandidateResultJob } from '@/services/job.service';
 
@@ -21,14 +22,27 @@ export async function POST(
 
   const session = await getServerSession(authOptions);
 
-  // const createdBy = Number(session?.user.id);
+  if (!session?.user?.id) {
+    return NextResponse.json({ message: 'Unauthorized' }, { status: 401 })
+  }
 
-  const agencyId = Number(session?.user?.id);
+  const agencyId = Number(session.user.agency_id);
+  const userId = Number(session.user.id);
+  const isTrainingCenter = session.user.user_type === 'TC';
 
-  const batch = await prisma.batches.findUnique({
+  if (isTrainingPartner(session.user)) {
+    return NextResponse.json({ message: 'Training partners cannot complete batches.' }, { status: 403 })
+  }
+
+  if (isTrainingCenter && !(await sessionHasPermission(session, 'batch'))) {
+    return NextResponse.json({ message: 'Forbidden' }, { status: 403 })
+  }
+
+  const batch = await prisma.batches.findFirst({
     where: {
       id: id,
-      agency_id: agencyId
+      agency_id: agencyId,
+      ...(isTrainingCenter ? { training_centre_id: userId, created_by: userId } : {})
     }
   })
 

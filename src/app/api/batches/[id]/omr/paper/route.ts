@@ -16,7 +16,7 @@ import { getServerSession } from "next-auth";
 
 import { authOptions } from "@/libs/auth";
 
-// import prisma from "@/libs/prisma";
+import prisma from "@/libs/prisma";
 
 // import QRCode from "qrcode";
 
@@ -236,6 +236,24 @@ export async function POST(
         message:
           "Invalid batch ID"
 
+      }, { status: 400 });
+
+    }
+
+    const batch = await prisma.batches.findFirst({
+      where: { id: batchId },
+      select: { batch_completed: true }
+    });
+
+    if (!batch) {
+      return NextResponse.json({
+        message: "Batch not found"
+      }, { status: 404 });
+    }
+
+    if (batch.batch_completed === 1) {
+      return NextResponse.json({
+        message: "Completed batches cannot generate question papers."
       }, { status: 400 });
     }
 

@@ -9,6 +9,7 @@ export const getProfileRoute = (user?: ProfileRouteUser | null) => {
   if (!user || user.is_student) return null
   if (user.is_ssc) return '/ssc-dashboard/profile'
   if (user.user_type === 'SA') return '/super-admin/profile'
+  if (user.user_type === 'TC') return '/training-center/profile'
   if (user.user_type !== 'U') return '/dashboard/profile'
 
   switch (Number(user.role_id)) {

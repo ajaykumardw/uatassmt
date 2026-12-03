@@ -14,7 +14,8 @@
     "migrate": "dotenv -e .env -- npx prisma migrate dev",
     "postinstall": "prisma generate && npm run build:icons",
     "worker-old": "tsx src/workers/evidence.worker.ts",
-    "worker": "tsx src/workers/worker.ts"
+    "worker": "tsx src/workers/worker.ts",
+    "backfill:tc-passwords": "dotenv -e .env -- tsx src/scripts/backfill-tc-passwords.ts"
   },
   "dependencies": {
     "@auth/prisma-adapter": "1.5.0",

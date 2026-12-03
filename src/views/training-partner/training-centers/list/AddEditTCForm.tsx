@@ -85,6 +85,8 @@ const schema = object(
     address: pipe(string(), trim() , minLength(1, 'Address is required') , maxLength(100, 'Address max length is 100 characters')),
     pinCode: pipe(string(), trim() , minLength(1, "Pin Code is required") , minLength(6, "Pin Code length must be 6 digits") , maxLength(6, 'Pin Code length must be 6 digits') , regex(/^[1-9][0-9]{5}$/, 'Pin Code must contain only numbers and or can\'t starts from 0')),
     phoneNumber: pipe(string(), trim() , minLength(1, 'Phone Number is required') , regex(/^[0-9]+$/, 'Phone Number must contain only numbers') , minLength(10, 'Phone Number must be 10 digits') , maxLength(10, 'Phone Number must be 10 digits')),
+    password: pipe(string(), maxLength(72, 'Password must not exceed 72 characters')),
+    confirmPassword: pipe(string(), maxLength(72, 'Password must not exceed 72 characters')),
   }
 )
 
@@ -182,6 +184,8 @@ const AddEditTCForm = ({ open, tpId, tcId, handleClose, updateTCList, data, stat
       pinCode: data?.pin_code || '',
       phoneNumber: data?.mobile_no || '',
       signImage: '',
+      password: '',
+      confirmPassword: '',
     }
   })
 
@@ -219,6 +223,26 @@ const AddEditTCForm = ({ open, tpId, tcId, handleClose, updateTCList, data, stat
   const onSubmit: SubmitHandler<AddEditTCDialogData> = async (data: AddEditTCDialogData) => {
     // e.preventDefault();
 
+    if (!tcId && !data.password.trim()) {
+      toast.error('Password is required.', { hideProgressBar: false });
+
+      return;
+    }
+
+    if (data.password || !tcId) {
+      if (data.password.trim().length < 6) {
+        toast.error('Password must be at least 6 characters long.', { hideProgressBar: false });
+
+        return;
+      }
+
+      if (data.password !== data.confirmPassword) {
+        toast.error('Password and confirm password do not match.', { hideProgressBar: false });
+
+        return;
+      }
+    }
+
     setLoading(true)
     data.tpId = tpId;
 
@@ -237,6 +261,11 @@ const AddEditTCForm = ({ open, tpId, tcId, handleClose, updateTCList, data, stat
     formData.append('address', data.address);
     formData.append('pinCode', data.pinCode);
     formData.append('phoneNumber', data.phoneNumber);
+
+    if (data.password) {
+      formData.append('password', data.password);
+      formData.append('confirmPassword', data.confirmPassword);
+    }
 
     if (data.signImage) {
       formData.append('signImage', data.signImage);
@@ -266,10 +295,14 @@ const AddEditTCForm = ({ open, tpId, tcId, handleClose, updateTCList, data, stat
         });
         updateTCList();
       } else {
+        const response = await res.json().catch(() => null)
+
         setLoading(false);
-        toast.error('Training Center not updated. Something went wrong here!', {
+        toast.error(response?.message || 'Training Center not updated. Something went wrong here!', {
           hideProgressBar: false
         });
+
+        return
       }
 
     } else {
@@ -300,12 +333,14 @@ const AddEditTCForm = ({ open, tpId, tcId, handleClose, updateTCList, data, stat
         updateTCList();
 
       } else {
+        const response = await res.json().catch(() => null)
+
         setLoading(false)
-        toast.error('Something went wrong!', {
+        toast.error(response?.message || 'Something went wrong!', {
           hideProgressBar: false
         });
 
-
+        return
       }
     }
 
@@ -439,6 +474,41 @@ const AddEditTCForm = ({ open, tpId, tcId, handleClose, updateTCList, data, stat
                     {...(errors.email && { error: true, helperText: errors.email.message })}
                     type='email'
                     label='Email'
+                  />
+                )}
+              />
+            </Grid>
+            <Grid item xs={12} sm={6}>
+              <Controller
+                control={control}
+                name='password'
+                render={({ field }) => (
+                  <CustomTextField
+                    fullWidth
+                    required={!tcId}
+                    {...field}
+                    {...(errors.password && { error: true, helperText: errors.password.message })}
+                    {...(!errors.password && tcId && { helperText: 'Leave blank to keep the existing password.' })}
+                    type='password'
+                    autoComplete='new-password'
+                    label={tcId ? 'New Password' : 'Password'}
+                  />
+                )}
+              />
+            </Grid>
+            <Grid item xs={12} sm={6}>
+              <Controller
+                control={control}
+                name='confirmPassword'
+                render={({ field }) => (
+                  <CustomTextField
+                    fullWidth
+                    required={!tcId}
+                    {...field}
+                    {...(errors.confirmPassword && { error: true, helperText: errors.confirmPassword.message })}
+                    type='password'
+                    autoComplete='new-password'
+                    label='Confirm Password'
                   />
                 )}
               />

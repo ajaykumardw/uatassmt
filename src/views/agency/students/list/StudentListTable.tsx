@@ -6,6 +6,8 @@ import { useEffect, useState, useMemo } from 'react'
 // Next Imports
 // import { useParams } from 'next/navigation'
 
+import { useSession } from 'next-auth/react'
+
 // MUI Imports
 import Card from '@mui/material/Card'
 import CardHeader from '@mui/material/CardHeader'
@@ -175,6 +177,11 @@ const StudentListTable = () => {
   const [selectedUserId, setSelectedUserId] = useState<number | null>(null);
   const [selectedBatchId, setSelectedBatchId] = useState<number | null>(null);
 
+  const { data: session } = useSession();
+  const isTrainingCenter = session?.user?.user_type === 'TC';
+  const userId = Number(session?.user?.id);
+  const canEditStudent = (student: students) => !isTrainingCenter || Number(student.created_by) === userId;
+
 
   // Hooks
   // const { lang: locale } = useParams()
@@ -340,10 +347,12 @@ const StudentListTable = () => {
         cell: ({ row }) => (
           <Typography color='text.primary' className='font-medium'>
             {row.original.result == null ? (
-              <Button variant='outlined' size='small' color='secondary' onClick={() => handleUpdateResult(row.original.id)}>
-                Update Result
-              </Button>
-            ) :(
+              canEditStudent(row.original) ? (
+                <Button variant='outlined' size='small' color='secondary' onClick={() => handleUpdateResult(row.original.id)}>
+                  Update Result
+                </Button>
+              ) : null
+            ) : (
               <Chip label={STUDENT_RESULT_LABEL[row.original.result]} color={row.original.result === STUDENT_RESULT.PASS ? 'success' : 'error'} className='capitalize' />
             )}
           </Typography>
@@ -355,11 +364,13 @@ const StudentListTable = () => {
         cell: ({ row }) => (
           <div className='flex items-center'>
             {/* <Link href={getLocalizedUrl(`students/edit/${row.original.id}`, locale as Locale)} className='flex'> */}
-              <IconButton
-              onClick={() => {setEditStudentOpen(true); setStudentId(row.original.id)}}
-              >
-                <i className='tabler-edit text-[22px] text-textSecondary' />
-              </IconButton>
+              {canEditStudent(row.original) && (
+                <IconButton
+                  onClick={() => {setEditStudentOpen(true); setStudentId(row.original.id)}}
+                >
+                  <i className='tabler-edit text-[22px] text-textSecondary' />
+                </IconButton>
+              )}
             {/* </Link> */}
             {/* <IconButton>
               <Link href={getLocalizedUrl('apps/user/view', locale as Locale)} className='flex'>
@@ -384,13 +395,13 @@ const StudentListTable = () => {
             <OptionMenu
               iconClassName='text-textSecondary'
               options={[
-                {
+                ...(canEditStudent(row.original) ? [{
                   text: 'Change Password',
                   icon: 'tabler-key',
                   menuItemProps: {
                     onClick: () => handleChangePassword(row.original.id)
                   },
-                },
+                }] : []),
                 {
                   text: 'Captured Images',
                   icon: 'tabler-photo',
@@ -406,7 +417,7 @@ const StudentListTable = () => {
       })
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    []
+    [isTrainingCenter, userId]
   )
 
   const table = useReactTable({

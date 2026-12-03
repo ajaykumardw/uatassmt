@@ -56,12 +56,19 @@ interface BatchRow {
 interface Props {
   todayBatches: BatchRow[]
   thisMonthBatches: BatchRow[]
+  batchEditBasePath?: string
+  canOpenBatch?: boolean
 }
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 const PAGE_SIZE = 10
 
-const BatchesTable = ({ todayBatches, thisMonthBatches }: Props) => {
+const BatchesTable = ({
+  todayBatches,
+  thisMonthBatches,
+  batchEditBasePath = 'batches/edit',
+  canOpenBatch = true
+}: Props) => {
   const { lang: locale } = useParams()
   const now = new Date()
   const [tab, setTab] = useState('today')
@@ -84,12 +91,16 @@ const BatchesTable = ({ todayBatches, thisMonthBatches }: Props) => {
       columnHelper.accessor('batch_name', {
         header: 'Batch Name',
         cell: ({ row }) => (
-          <Link
-            href={getLocalizedUrl(`batches/edit/${row.original.id}`, locale as Locale)}
-            className='text-[var(--mui-palette-primary-main)] no-underline hover:underline font-medium'
-          >
-            {row.original.batch_name}
-          </Link>
+          canOpenBatch ? (
+            <Link
+              href={getLocalizedUrl(`${batchEditBasePath}/${row.original.id}`, locale as Locale)}
+              className='text-[var(--mui-palette-primary-main)] no-underline hover:underline font-medium'
+            >
+              {row.original.batch_name}
+            </Link>
+          ) : (
+            <Typography className='font-medium'>{row.original.batch_name}</Typography>
+          )
         ),
       }),
       columnHelper.accessor('scheme_name', {
@@ -156,7 +167,7 @@ const BatchesTable = ({ todayBatches, thisMonthBatches }: Props) => {
         ),
       },
     ],
-    [page]
+    [page, batchEditBasePath, canOpenBatch]
   )
 
   const todayTable = useReactTable({

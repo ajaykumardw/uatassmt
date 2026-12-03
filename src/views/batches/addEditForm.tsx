@@ -3,7 +3,10 @@
 // React Imports
 import { useEffect, useState } from 'react'
 
-import { useParams, useRouter } from 'next/navigation'
+import { useParams, usePathname, useRouter } from 'next/navigation'
+
+// Third-party Imports
+import { useSession } from 'next-auth/react'
 
 // MUI Imports
 import Card from '@mui/material/Card'
@@ -89,6 +92,11 @@ const AddEditBatchForm = ({id, data, sscData, tpData, trainingCenters, schemesDa
 
   const router = useRouter();
   const { lang: locale } = useParams()
+  const pathname = usePathname()
+  const { data: session, status } = useSession()
+  const isTrainingCenter = pathname.includes('/training-center') || session?.user?.user_type === 'TC'
+  const isBatchCompleted = data?.batch_completed === 1
+  const canEditBatch = !isBatchCompleted && (!isTrainingCenter || !data || status !== 'authenticated' || Number(data.created_by) === Number(session?.user?.id))
 
   // States
   const [isCaptureImage, setIsCaptureImage] = useState(!!data?.capture_image_in_seconds || false)
@@ -133,8 +141,8 @@ const AddEditBatchForm = ({id, data, sscData, tpData, trainingCenters, schemesDa
       batchSize: data?.batch_size || '',
       scheme: data?.scheme_id.toString() || '',
       subScheme: '',
-      trainingPartner: data?.training_partner_id.toString() || '',
-      trainingCenter: data?.training_centre_id.toString() || '',
+      trainingPartner: data?.training_partner_id.toString() || (isTrainingCenter ? tpData?.[0]?.id?.toString() : '') || '',
+      trainingCenter: data?.training_centre_id.toString() || (isTrainingCenter ? trainingCenters?.[0]?.id?.toString() : '') || '',
       loginRestrictCount: data?.login_restrict?.toString() || '3',
       assessmentStartDate: (data?.assessment_start_datetime ? new Date(data?.assessment_start_datetime) : null)  || undefined,
       assessmentEndDate: (data?.assessment_end_datetime ? new Date(data?.assessment_end_datetime) : null) || undefined,
@@ -244,6 +252,11 @@ const AddEditBatchForm = ({id, data, sscData, tpData, trainingCenters, schemesDa
   }
 
   const onSubmit: SubmitHandler<FormData> = async (data: FormData) => {
+    if (id && isBatchCompleted) {
+      toast.error('Completed batches cannot be edited.')
+
+      return
+    }
 
     setLoading(true);
     data.captureImage = isCaptureImage;
@@ -269,7 +282,7 @@ const AddEditBatchForm = ({id, data, sscData, tpData, trainingCenters, schemesDa
 
         localStorage.setItem("formSubmitMessage", "Batch Updated Successfully!");
 
-        router.push(getLocalizedUrl("/batches/list", locale as Locale))
+        router.push(getLocalizedUrl(isTrainingCenter ? '/training-center/batches' : '/batches/list', locale as Locale))
         setLoading(false);
 
       } else {
@@ -302,7 +315,7 @@ const AddEditBatchForm = ({id, data, sscData, tpData, trainingCenters, schemesDa
 
         localStorage.setItem("formSubmitMessage", "New Batch Created Successfully!");
 
-        router.push(getLocalizedUrl("/batches/list", locale as Locale))
+        router.push(getLocalizedUrl(isTrainingCenter ? '/training-center/batches' : '/batches/list', locale as Locale))
 
       } else {
 
@@ -534,6 +547,16 @@ const AddEditBatchForm = ({id, data, sscData, tpData, trainingCenters, schemesDa
 
   const selectedScheme = useWatch({control, name: 'scheme'});
   const selectedTP = useWatch({control, name: 'trainingPartner'});
+
+  useEffect(() => {
+    if (!canEditBatch && status === 'authenticated') {
+      router.replace(getLocalizedUrl(isTrainingCenter ? '/training-center/batches' : '/batches/list', locale as Locale))
+    }
+  }, [canEditBatch, isTrainingCenter, status, router, locale])
+
+  if (!canEditBatch) {
+    return null
+  }
 
   return (
     <>
@@ -947,6 +970,8 @@ const AddEditBatchForm = ({id, data, sscData, tpData, trainingCenters, schemesDa
                   )}
                 />
               </Grid>
+              {!isTrainingCenter && (
+              <>
               <Grid item xs={12} sm={6} className='flex items-end gap-4'>
                 <Controller
                   name='trainingPartner'
@@ -1039,6 +1064,8 @@ const AddEditBatchForm = ({id, data, sscData, tpData, trainingCenters, schemesDa
                 </Tooltip>
                 <Button variant='tonal' color={selectedTP === '' ? 'secondary' : 'primary'} disabled={selectedTP === ''} onClick={handleAddTC} style={{ textWrap: "nowrap" }}>Add TC</Button>
               </Grid>
+              </>
+              )}
               <Grid item xs={12} sm={6}>
                 <Controller
                   name='assessmentStartDate'

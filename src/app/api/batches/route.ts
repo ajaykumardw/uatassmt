@@ -6,6 +6,7 @@ import { getServerSession } from 'next-auth';
 import { authOptions } from '@/libs/auth';
 
 import prisma from '@/libs/prisma';
+import { isTrainingPartner, sessionHasAnyPermission, sessionHasPermission } from '@/libs/permissions';
 
 export async function GET(req: Request) {
 
@@ -19,14 +20,28 @@ export async function GET(req: Request) {
   const isCompleted = url.searchParams.get('completed');
 
   const session = await getServerSession(authOptions);
-  const agencyId = Number(session?.user?.agency_id);
+
+  if (!session?.user?.id) {
+    return NextResponse.json({ message: 'Unauthorized' }, { status: 401 })
+  }
+
+  const agencyId = Number(session.user.agency_id);
+  const userId = Number(session.user.id);
+  const isTrainingCenter = session.user.user_type === 'TC';
+  const isTP = isTrainingPartner(session.user);
+
+  if ((isTrainingCenter || isTP) && !(await sessionHasAnyPermission(session, ['batch', 'report']))) {
+    return NextResponse.json({ message: 'Forbidden' }, { status: 403 })
+  }
 
   const whereCondition: any = {
+    ...(isTrainingCenter ? { training_centre_id: userId } : {}),
+    ...(isTP ? { training_partner_id: userId } : {}),
     ...(batchIdParam ? { id: Number(batchIdParam) } : {}),
     agency_id: agencyId,
     ...(batchName ? { batch_name: batchName } : {}),
     ...(qpId ? { qp_id: Number(qpId) } : {}),
-    ...(tpId ? { training_partner_id: Number(tpId) } : {}),
+    ...(tpId && !isTP ? { training_partner_id: Number(tpId) } : {}),
     ...(sscId && !batchName ? { qualification_pack: { ssc_id: Number(sscId) } } : {}),
     ...(isToday && isToday == 'true' ? {
       assessment_start_datetime: {
@@ -157,8 +172,39 @@ export async function POST(req: Request) {
   const {qpId, theoryExamSetId, practicalExamSetId, vivaExamSetId, batchName, batchSize, scheme, subScheme, trainingPartner, trainingCenter, assessmentStartDate, assessmentEndDate, loginRestrictCount, modeOfAssessment, captureImage, captureImageInSeconds, batchAllocatedDate, batchAcceptance, batchType, isSidhBatch, isNsqfAligned, fundingType, trainingType, batchStartDate, batchEndDate} = data;
 
   const session = await getServerSession(authOptions);
-  const createdBy = Number(session?.user.id);
-  const agencyId = Number(session?.user?.agency_id);
+
+  if (!session?.user?.id) {
+    return NextResponse.json({ message: 'Unauthorized' }, { status: 401 })
+  }
+
+  const createdBy = Number(session.user.id);
+  const agencyId = Number(session.user.agency_id);
+  const isTrainingCenter = session.user.user_type === 'TC';
+
+  if (isTrainingPartner(session.user)) {
+    return NextResponse.json({ message: 'Training partners cannot create batches.' }, { status: 403 })
+  }
+
+  if (isTrainingCenter && !(await sessionHasPermission(session, 'batch'))) {
+    return NextResponse.json({ message: 'Forbidden' }, { status: 403 })
+  }
+
+  const trainingCenterUser = isTrainingCenter
+    ? await prisma.users.findUnique({
+      where: { id: createdBy },
+      select: { tp_id: true }
+    })
+    : null
+
+  const trainingPartnerId = isTrainingCenter
+    ? Number(trainingCenterUser?.tp_id)
+    : Number(trainingPartner)
+
+  const trainingCentreId = isTrainingCenter ? createdBy : Number(trainingCenter)
+
+  if (!trainingPartnerId || !trainingCentreId) {
+    return NextResponse.json({ message: 'Training partner and training center are required.' }, { status: 400 })
+  }
 
   const result = await prisma.batches.create({
     data: {
@@ -170,8 +216,8 @@ export async function POST(req: Request) {
       scheme_id: Number(scheme),
       sub_scheme_id: Number(subScheme),
       batch_size: batchSize,
-      training_partner_id: Number(trainingPartner),
-      training_centre_id: Number(trainingCenter),
+      training_partner_id: trainingPartnerId,
+      training_centre_id: trainingCentreId,
       assessment_start_datetime: assessmentStartDate,
       assessment_end_datetime: assessmentEndDate,
       login_restrict: Number(loginRestrictCount),

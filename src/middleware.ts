@@ -142,6 +142,9 @@ export default withAuth(
     // Assessor routes
     const assessorPaths = ['/assessor', '/assessor/*'];
 
+    // Training Center routes
+    const trainingCenterPaths = ['/training-center'];
+
     // Student routes
     const studentPaths = ['/student-dashboard', '/capture', '/exams', '/examination', '/feedback'];
 
@@ -268,6 +271,14 @@ export default withAuth(
 
     if(user_type === 'U' && Number(token?.role_id) === 2 && !trainingPartnerPaths.some(path => pathname.includes(`${locale}${path}`)) ) {
       return localizedRedirect('/training-partner', locale, request);
+    }
+
+    if(user_type === 'TC' && !trainingCenterPaths.some(path => pathname.includes(`${locale}${path}`)) ) {
+      return localizedRedirect('/training-center', locale, request);
+    }
+
+    if(user_type !== 'TC' && trainingCenterPaths.some(path => pathname.includes(`${locale}${path}`)) ) {
+      return localizedRedirect(HOME_PAGE_URL, locale, request);
     }
 
     // console.log('redirected to monitoring team 1', !monitoringTeamPaths.some(path => new RegExp(`^/${locale}${path.replace('*', '.*')}$`).test(pathname)), pathname );

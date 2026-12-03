@@ -1,6 +1,9 @@
 // React Imports
 import { useState, useEffect } from 'react';
 
+// Next Imports
+import { usePathname } from 'next/navigation';
+
 // MUI Imports
 import CardContent from '@mui/material/CardContent';
 import Grid from '@mui/material/Grid';
@@ -24,6 +27,10 @@ import { MenuProps } from '@/configs/customDataConfig';
 
 
 const TableFilters = ({ setData, setBatch, tableData }: { setData: any, setBatch: any, tableData?: exam_sets[] }) => {
+  const pathname = usePathname();
+  const isTrainingCenter = pathname.includes('/training-center');
+  const isTrainingPartner = pathname.includes('/training-partner');
+
   // States
   const [searchBy, setSearchBy] = useState<string>('');
   const [searchValue, setSearchValue] = useState<string>('');
@@ -76,6 +83,11 @@ const TableFilters = ({ setData, setBatch, tableData }: { setData: any, setBatch
     const data = await res.json();
 
     setTPData(data);
+
+    if ((isTrainingCenter || isTrainingPartner) && Array.isArray(data) && data.length > 0) {
+      setTP(Number(data[0].id));
+      fetchBatches(-1, Number(data[0].id));
+    }
 
   }
 

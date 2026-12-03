@@ -6,6 +6,7 @@ import { getServerSession } from 'next-auth';
 import { authOptions } from '@/libs/auth';
 
 import prisma from '@/libs/prisma';
+import { isTrainingPartner, sessionHasAnyPermission, sessionHasPermission } from '@/libs/permissions';
 import { decrypt, encrypt } from '@/utils/encryption';
 
 // export async function GET() {
@@ -16,19 +17,38 @@ export async function GET(
   context: { params: { id: number } }
 ) {
 
-  // const session = await getServerSession(authOptions);
-  // const agencyId = Number(session?.user?.agency_id);
+  const session = await getServerSession(authOptions);
+
+  if (!session?.user?.id) {
+    return NextResponse.json({ message: 'Unauthorized' }, { status: 401 })
+  }
+
+  const agencyId = Number(session.user.agency_id);
+  const userId = Number(session.user.id);
+  const isTrainingCenter = session.user.user_type === 'TC';
+  const isTP = isTrainingPartner(session.user);
+
+  if ((isTrainingCenter || isTP) && !(await sessionHasAnyPermission(session, ['batch', 'report']))) {
+    return NextResponse.json({ message: 'Forbidden' }, { status: 403 })
+  }
 
   const id = Number(context.params.id);
 
-  const students = await prisma.students.findUnique({
+  const students = await prisma.students.findFirst({
     omit:{
       password: true
     },
     where: {
-      id: id
+      id: id,
+      agency_id: agencyId,
+      ...(isTrainingCenter ? { batch: { training_centre_id: userId } } : {}),
+      ...(isTP ? { batch: { training_partner_id: userId } } : {})
     }
   })
+
+  if (!students) {
+    return NextResponse.json({ message: 'Student not found!' }, { status: 404 })
+  }
 
   const studentsWithFormattedAadhaar = {
     ...students,
@@ -49,13 +69,29 @@ export async function POST(
   const data = await req.json();
 
   const session = await getServerSession(authOptions);
-  const agencyId = Number(session?.user?.agency_id);
+
+  if (!session?.user?.id) {
+    return NextResponse.json({ message: 'Unauthorized' }, { status: 401 })
+  }
+
+  const agencyId = Number(session.user.agency_id);
+  const userId = Number(session.user.id);
+  const isTrainingCenter = session.user.user_type === 'TC';
   const id = Number(context.params.id);
 
-  const studentExist = await prisma.students.findUnique({
+  if (isTrainingPartner(session.user)) {
+    return NextResponse.json({ message: 'Training partners cannot update candidates.' }, { status: 403 })
+  }
+
+  if (isTrainingCenter && !(await sessionHasPermission(session, 'batch'))) {
+    return NextResponse.json({ message: 'Forbidden' }, { status: 403 })
+  }
+
+  const studentExist = await prisma.students.findFirst({
     where:{
       id: id,
-      agency_id: agencyId
+      agency_id: agencyId,
+      ...(isTrainingCenter ? { created_by: userId, batch: { training_centre_id: userId } } : {})
     },
     select: {
       id: true,

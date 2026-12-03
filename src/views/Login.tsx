@@ -82,7 +82,7 @@ type FormData = InferInput<typeof schema>
 
 const schema = object({
   email: pipe(string(), minLength(1, 'This field is required') , check(value => !/\s/.test(value), 'Login ID/Email must not contain whitespace'), check(value => /^[A-Za-z0-9._@-]+$/.test(value), 'Login ID/Email must not contain special characters except "_", "-", "@", and "."')),
-  password: pipe(string(), minLength(1, 'This field is required') , minLength(5, 'Password must be at least 5 characters long'))
+  password: pipe(string(), minLength(1, 'This field is required'))
 })
 
 const Login = ({ mode }: { mode: SystemMode }) => {

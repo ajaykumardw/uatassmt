@@ -12,6 +12,8 @@ import Divider from '@mui/material/Divider'
 // Component Imports
 import { toast } from 'react-toastify'
 
+import { useSession } from 'next-auth/react'
+
 
 import { CircularProgress, FormControl, FormControlLabel, FormHelperText, FormLabel, Radio, RadioGroup } from '@mui/material'
 
@@ -89,6 +91,10 @@ const EditStudentDrawer = ({ open, id, handleClose, updateStudentList }: Props) 
   // States
   const [formData, setFormData] = useState<FormDataType>(initialData)
   const [loading, setLoading] = useState(false);
+  const [canEdit, setCanEdit] = useState(true);
+
+  const { data: session, status } = useSession();
+  const isTrainingCenter = session?.user?.user_type === 'TC';
 
   const fetchStudent = async (id: number) => {
     try {
@@ -99,6 +105,15 @@ const EditStudentDrawer = ({ open, id, handleClose, updateStudentList }: Props) 
       }
 
       const res = await response.json();
+
+      if (isTrainingCenter && status === 'authenticated' && Number(res.created_by) !== Number(session?.user?.id)) {
+        setCanEdit(false);
+        handleClose();
+
+        return;
+      }
+
+      setCanEdit(true);
 
       setFormData({
         userName: res.user_name?.toString() || '',
@@ -127,6 +142,8 @@ const EditStudentDrawer = ({ open, id, handleClose, updateStudentList }: Props) 
 
       fetchStudent(id);
 
+    } else {
+      setCanEdit(true);
     }
 
   }, [open, id]);
@@ -148,6 +165,8 @@ const EditStudentDrawer = ({ open, id, handleClose, updateStudentList }: Props) 
   });
 
   const onSubmit: SubmitHandler<FormDataType> = async (data: FormDataType) => {
+
+    if (!canEdit) return;
 
     updateStudentList(false);
 
@@ -190,7 +209,7 @@ const EditStudentDrawer = ({ open, id, handleClose, updateStudentList }: Props) 
 
   return (
     <Drawer
-      open={open}
+      open={open && canEdit}
       anchor='right'
       variant='temporary'
       onClose={handleReset}
