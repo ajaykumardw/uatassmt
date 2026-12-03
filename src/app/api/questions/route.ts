@@ -507,7 +507,14 @@ export async function GET(req: Request) {
               select:{
                 id:true,
                 pc_id:true,
-                pc_name:true
+                pc_name:true,
+                nos:{
+                  select:{
+                    id:true,
+                    nos_id:true,
+                    nos_name:true
+                  }
+                }
               }
             }
           }

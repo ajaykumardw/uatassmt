@@ -56,8 +56,45 @@ import { MenuProps, TableRowLimit } from '@/configs/customDataConfig'
 //   }
 // }
 
+type QuestionPC = {
+  id: number
+  pc_id: string
+  pc_name: string
+  nos?: {
+    id: number
+    nos_id: string
+    nos_name: string
+  } | null
+}
+
 type UsersTypeWithAction = questions & {
   action?: string
+  pc?: QuestionPC[]
+}
+
+const sortNaturally = (a: string, b: string) =>
+  a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' })
+
+const getUniqueNosIds = (question: UsersTypeWithAction) =>
+  Array.from(new Set((question.pc || []).map(pc => pc.nos?.nos_id).filter((nosId): nosId is string => Boolean(nosId)))).sort(sortNaturally)
+
+const getUniquePcIds = (question: UsersTypeWithAction) =>
+  Array.from(new Set((question.pc || []).map(pc => pc.pc_id).filter(Boolean))).sort(sortNaturally)
+
+const compareQuestionsByNosPc = (a: UsersTypeWithAction, b: UsersTypeWithAction) => {
+  const nosCompare = sortNaturally(getUniqueNosIds(a)[0] || '', getUniqueNosIds(b)[0] || '')
+
+  if (nosCompare !== 0) {
+    return nosCompare
+  }
+
+  const pcCompare = sortNaturally(getUniquePcIds(a)[0] || '', getUniquePcIds(b)[0] || '')
+
+  if (pcCompare !== 0) {
+    return pcCompare
+  }
+
+  return a.id - b.id
 }
 
 // type UserRoleType = {
@@ -159,6 +196,8 @@ const TheoryQuestionListTable = ({ tableData, selectedQuestion, setSelectedQuest
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const [data, setData] = useState(...[tableData])
   const [globalFilter, setGlobalFilter] = useState('')
+  const [nosFilter, setNosFilter] = useState<string[]>([])
+  const [pcFilter, setPcFilter] = useState<string[]>([])
 
   useEffect(()=>{
     if(tableData && tableData?.length > 0){
@@ -194,6 +233,51 @@ const TheoryQuestionListTable = ({ tableData, selectedQuestion, setSelectedQuest
     }
   },[rowSelection, data]);
 
+
+  const nosOptions = useMemo(() => {
+    const options = (data || []).flatMap(question =>
+      ((question as UsersTypeWithAction).pc || [])
+        .map(pc => pc.nos?.nos_id)
+        .filter((nosId): nosId is string => Boolean(nosId))
+    )
+
+    return Array.from(new Set(options)).sort(sortNaturally)
+  }, [data])
+
+  const pcOptions = useMemo(() => {
+    const pcs = (data || []).flatMap(question => (question as UsersTypeWithAction).pc || [])
+
+    const filteredPcs = nosFilter.length > 0
+      ? pcs.filter(pc => nosFilter.includes(pc.nos?.nos_id || ''))
+      : pcs
+
+    const uniquePcs = new Map<number, QuestionPC>()
+
+    filteredPcs.forEach(pc => {
+      if (!uniquePcs.has(pc.id)) {
+        uniquePcs.set(pc.id, pc)
+      }
+    })
+
+    return Array.from(uniquePcs.values()).sort((a, b) => sortNaturally(a.pc_id, b.pc_id))
+  }, [data, nosFilter])
+
+  const filteredData = useMemo(() => {
+    const questions = nosFilter.length === 0 && pcFilter.length === 0
+      ? (data || [])
+      : (data || []).filter(question =>
+        ((question as UsersTypeWithAction).pc || []).some(pc => {
+          const matchesNos = nosFilter.length === 0 || nosFilter.includes(pc.nos?.nos_id || '')
+          const matchesPc = pcFilter.length === 0 || pcFilter.includes(pc.id.toString())
+
+          return matchesNos && matchesPc
+        })
+      )
+
+    return [...questions].sort((a, b) =>
+      compareQuestionsByNosPc(a as UsersTypeWithAction, b as UsersTypeWithAction)
+    )
+  }, [data, nosFilter, pcFilter])
 
   const columns = useMemo<ColumnDef<UsersTypeWithAction, any>[]>(
     () => [
@@ -262,6 +346,40 @@ const TheoryQuestionListTable = ({ tableData, selectedQuestion, setSelectedQuest
           </div>
         )
       }),
+      {
+        id: 'nosId',
+        header: 'NOS ID',
+        cell: ({ row }) => {
+          const nosIds = getUniqueNosIds(row.original)
+
+          return nosIds.length > 0 ? (
+            <div className='flex flex-wrap gap-1'>
+              {nosIds.map(nosId => (
+                <Chip key={nosId} label={nosId} color='info' size='small' variant='tonal' />
+              ))}
+            </div>
+          ) : (
+            <Typography color='text.secondary'>-</Typography>
+          )
+        }
+      },
+      {
+        id: 'pcId',
+        header: 'PC ID',
+        cell: ({ row }) => {
+          const pcIds = getUniquePcIds(row.original)
+
+          return pcIds.length > 0 ? (
+            <div className='flex flex-wrap gap-1'>
+              {pcIds.map(pcId => (
+                <Chip key={pcId} label={pcId} color='primary' size='small' variant='tonal' />
+              ))}
+            </div>
+          ) : (
+            <Typography color='text.secondary'>-</Typography>
+          )
+        }
+      },
       columnHelper.accessor('question', {
         header: 'Question',
         cell: ({ row }) => (
@@ -280,7 +398,7 @@ const TheoryQuestionListTable = ({ tableData, selectedQuestion, setSelectedQuest
   )
 
   const table = useReactTable({
-    data: data as questions[],
+    data: filteredData as questions[],
     columns,
     filterFns: {
       fuzzy: fuzzyFilter
@@ -325,17 +443,87 @@ const TheoryQuestionListTable = ({ tableData, selectedQuestion, setSelectedQuest
         <CardHeader title='Filters' className='pbe-4' /> */}
         {/* <TableFilters setData={setData} tableData={tableData} /> */}
         <div className='flex justify-between flex-col items-start md:flex-row md:items-center p-6 border-bs gap-4'>
-          <CustomTextField
-            select
-            value={table.getState().pagination.pageSize}
-            onChange={e => table.setPageSize(Number(e.target.value))}
-            className='is-[70px]'
-            SelectProps={{ MenuProps }}
-          >
-            {TableRowLimit && TableRowLimit.rowLimit.length > 0 && TableRowLimit.rowLimit.map((limit, index) => (
-              <MenuItem key={index} value={limit}>{limit}</MenuItem>
-            ))}
-          </CustomTextField>
+          <div className='flex flex-wrap items-center gap-4'>
+            <CustomTextField
+              select
+              value={table.getState().pagination.pageSize}
+              onChange={e => table.setPageSize(Number(e.target.value))}
+              className='is-[70px]'
+              SelectProps={{ MenuProps }}
+            >
+              {TableRowLimit && TableRowLimit.rowLimit.length > 0 && TableRowLimit.rowLimit.map((limit, index) => (
+                <MenuItem key={index} value={limit}>{limit}</MenuItem>
+              ))}
+            </CustomTextField>
+            <CustomTextField
+              select
+              value={nosFilter}
+              onChange={e => {
+                const nextNosFilter = e.target.value as unknown as string[]
+
+                setNosFilter(nextNosFilter)
+
+                if (nextNosFilter.length > 0) {
+                  const validPcIds = new Set(
+                    (data || [])
+                      .flatMap(question => (question as UsersTypeWithAction).pc || [])
+                      .filter(pc => nextNosFilter.includes(pc.nos?.nos_id || ''))
+                      .map(pc => pc.id.toString())
+                  )
+
+                  setPcFilter(previous => previous.filter(pcId => validPcIds.has(pcId)))
+                }
+
+                table.setPageIndex(0)
+              }}
+              label='Filter by NOS'
+              className='is-[260px]'
+              SelectProps={{
+                MenuProps,
+                multiple: true,
+                renderValue: selected => (
+                  <div className='flex flex-wrap gap-1'>
+                    {(selected as string[]).map(nosId => (
+                      <Chip key={nosId} label={nosId} size='small' />
+                    ))}
+                  </div>
+                )
+              }}
+            >
+              {nosOptions.map(nosId => (
+                <MenuItem key={nosId} value={nosId}>{nosId}</MenuItem>
+              ))}
+            </CustomTextField>
+            <CustomTextField
+              select
+              value={pcFilter}
+              onChange={e => {
+                setPcFilter(e.target.value as unknown as string[])
+                table.setPageIndex(0)
+              }}
+              label='Filter by PC'
+              className='is-[260px]'
+              SelectProps={{
+                MenuProps,
+                multiple: true,
+                renderValue: selected => (
+                  <div className='flex flex-wrap gap-1'>
+                    {(selected as string[]).map(pcId => {
+                      const pc = pcOptions.find(option => option.id.toString() === pcId)
+
+                      return (
+                        <Chip key={pcId} label={pc?.pc_id || pcId} size='small' />
+                      )
+                    })}
+                  </div>
+                )
+              }}
+            >
+              {pcOptions.map(pc => (
+                <MenuItem key={pc.id} value={pc.id.toString()}>{pc.pc_id}</MenuItem>
+              ))}
+            </CustomTextField>
+          </div>
           {/* <div className='flex flex-col sm:flex-row is-full sm:is-auto items-start sm:items-center gap-4'>
             <DebouncedInput
               value={globalFilter ?? ''}
