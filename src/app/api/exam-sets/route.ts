@@ -24,7 +24,16 @@ export async function GET(req: Request) {
   };
 
   const examSets = await prisma.exam_sets.findMany({
-    where: whereCondition
+    where: whereCondition,
+    include: {
+      _count: {
+        select: {
+          batch: true,
+          practical_batch: true,
+          viva_batch: true
+        }
+      }
+    }
   });
 
   return NextResponse.json(examSets);

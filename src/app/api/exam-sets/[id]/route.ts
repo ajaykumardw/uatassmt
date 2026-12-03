@@ -108,6 +108,23 @@ export async function POST(
 
   if(existingExamSet){
 
+    const assignedBatchCount = await prisma.batches.count({
+      where: {
+        OR: [
+          { theory_exam_set_id: id },
+          { practical_exam_set_id: id },
+          { viva_exam_set_id: id }
+        ]
+      }
+    })
+
+    if (assignedBatchCount > 0) {
+      return NextResponse.json(
+        { message: 'Exam set assigned to a batch cannot be edited.' },
+        { status: 403 }
+      )
+    }
+
     if(mode === 'Manual'){
 
       const existingQuestions = existingExamSet?.exam_sets_questions.map(q => q.question_id) || [];

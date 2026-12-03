@@ -57,6 +57,7 @@ import AddEditVivaExamSetsDialog from '@/components/exam-sets/dialogs/AddEditViv
 
 import CustomAvatar from '@/@core/components/mui/Avatar';
 import { ExamDurations, MenuProps, TableRowLimit } from '@/configs/customDataConfig';
+import { isAssignedToBatch } from '@/utils/isAssignedToBatch';
 
 // declare module '@tanstack/table-core' {
 //   interface FilterFns {
@@ -314,7 +315,11 @@ const VivaExamSetsListTable = ({ tableData, updateExamSetsList }: { tableData?: 
         header: 'Action',
         cell: ({ row }) => (
           <div className='flex items-center'>
-            <IconButton onClick={() => handleOnEditClick(row.original.id)}>
+            <IconButton
+              onClick={() => handleOnEditClick(row.original.id)}
+              disabled={isAssignedToBatch(row.original)}
+              title={isAssignedToBatch(row.original) ? 'Exam set assigned to a batch cannot be edited' : 'Edit exam set'}
+            >
               <i className='tabler-edit text-[22px] text-textSecondary' />
             </IconButton>
           </div>

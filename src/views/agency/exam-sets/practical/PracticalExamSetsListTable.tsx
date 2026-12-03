@@ -59,6 +59,7 @@ import tableStyles from '@core/styles/table.module.css'
 
 import { MenuProps, TableRowLimit } from '@/configs/customDataConfig';
 import AddEditPracticalExamSetsDialog from '@/components/exam-sets/dialogs/AddEditPracticalExamSetsDialog';
+import { isAssignedToBatch } from '@/utils/isAssignedToBatch';
 
 // declare module '@tanstack/table-core' {
 //   interface FilterFns {
@@ -253,7 +254,11 @@ const PracticalExamSetsListTable = ({ tableData, updateExamSetsList }: { tableDa
         header: 'Action',
         cell: ({ row }) => (
           <div className='flex items-center'>
-            <IconButton onClick={() => handleOnEditClick(row.original.id)}>
+            <IconButton
+              onClick={() => handleOnEditClick(row.original.id)}
+              disabled={isAssignedToBatch(row.original)}
+              title={isAssignedToBatch(row.original) ? 'Exam set assigned to a batch cannot be edited' : 'Edit exam set'}
+            >
               <i className='tabler-edit text-[22px] text-textSecondary' />
             </IconButton>
           </div>

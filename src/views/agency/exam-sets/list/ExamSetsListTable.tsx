@@ -57,6 +57,7 @@ import AddEditExamSetsDialog from '@/components/exam-sets/dialogs/AddEditExamSet
 
 import CustomAvatar from '@/@core/components/mui/Avatar';
 import { MenuProps, TableRowLimit } from '@/configs/customDataConfig';
+import { isAssignedToBatch } from '@/utils/isAssignedToBatch';
 
 // declare module '@tanstack/table-core' {
 //   interface FilterFns {
@@ -168,7 +169,6 @@ const ExamSetsListTable = ({ tableData, updateExamSetsList }: { tableData?: exam
   const [examSetId, setExamSetId] = useState(0);
 
   const handleOnEditClick = async (id: number) => {
-
 
     setEditQuestionOpen(!editQuestionOpen);
 
@@ -314,7 +314,11 @@ const ExamSetsListTable = ({ tableData, updateExamSetsList }: { tableData?: exam
         header: 'Action',
         cell: ({ row }) => (
           <div className='flex items-center'>
-            <IconButton onClick={() => handleOnEditClick(row.original.id)}>
+            <IconButton
+              onClick={() => handleOnEditClick(row.original.id)}
+              disabled={isAssignedToBatch(row.original)}
+              title={isAssignedToBatch(row.original) ? 'Exam set assigned to a batch cannot be edited' : 'Edit exam set'}
+            >
               <i className='tabler-edit text-[22px] text-textSecondary' />
             </IconButton>
           </div>
