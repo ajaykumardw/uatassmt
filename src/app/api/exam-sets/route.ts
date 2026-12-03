@@ -8,6 +8,8 @@ import { authOptions } from '@/libs/auth';
 
 import prisma from '@/libs/prisma';
 
+import { AutoExamSetError, generateAutoExamSet, validateAutoExamSetSelection } from '@/libs/autoExamSet';
+
 export async function GET(req: Request) {
 
   const session = await getServerSession(authOptions);
@@ -114,70 +116,41 @@ export async function POST(req: Request) {
       return NextResponse.json({message: 'Exam Set not created!'},{status: 500})
     }
   }else if(mode === 'Auto'){
-
-    const easyNum = Number(easy);
-    const mediumNum = Number(medium);
-    const hardNum = Number(hard);
-    const totalQuestionsNum = Number(totalQuestions);
-    const isEqual = totalQuestionsNum === (easyNum + mediumNum + hardNum);
-
-    const questions = await prisma.questions.findMany({
-      where: {
-        agency_id: agency_id,
-        ssc_id: Number(sscId),
-        qp_id: Number(qpId),
-        question_type: 'theory'
-      },
-      select: {
-        id: true,
-        question_level: true,
-        marks: true
-      }
-    })
-
-    const easyQuestions = questions.filter(q => q.question_level === 'E');
-    const mediumQuestions = questions.filter(q => q.question_level === 'M');
-    const hardQuestions = questions.filter(q => q.question_level === 'H');
-
-    // Function to get random questions from an array
-    const getRandomQuestions = (questionsArray: any[], count: number) => {
-
-      if (count > questionsArray.length) {
-
-        throw new Error(`Not enough questions available in this category. Required: ${count}, Available: ${questionsArray.length}`);
+    try {
+      const autoInput = {
+        agencyId: agency_id,
+        sscId: Number(sscId),
+        qpId: Number(qpId),
+        totalQuestions: Number(totalQuestions),
+        easy: Number(easy || 0),
+        medium: Number(medium || 0),
+        hard: Number(hard || 0)
       }
 
-      const shuffled = questionsArray.sort(() => 0.5 - Math.random());
+      const selectedQuestionIds = Array.isArray(selectedQuestions)
+        ? selectedQuestions.map(Number).filter(Number.isFinite)
+        : []
 
-      return shuffled.slice(0, count);
-    };
+      const autoResult = selectedQuestionIds.length > 0
+        ? await validateAutoExamSetSelection({
+          ...autoInput,
+          selectedQuestionIds
+        })
+        : await generateAutoExamSet(autoInput)
 
-    // Select random questions from each category
-    const selectedEasyQuestions = easyQuestions.length > 0 ? getRandomQuestions(easyQuestions, easyNum) : [];
-    const selectedMediumQuestions = mediumQuestions.length > 0 ? getRandomQuestions(mediumQuestions, mediumNum) : [];
-    const selectedHardQuestions = hardQuestions.length > 0 ? getRandomQuestions(hardQuestions, hardNum) : [];
-
-    const selectedQuestions = [
-      ...selectedEasyQuestions,
-      ...selectedMediumQuestions,
-      ...selectedHardQuestions,
-    ];
-
-    if(totalQuestionsNum <= questions.length){
-
-      if(isEqual){
-
-        const result = await prisma.exam_sets.create({
+      const result = await prisma.$transaction(async transaction => {
+        const examSet = await transaction.exam_sets.create({
           data: {
             agency_id: agency_id,
             ssc_id: Number(sscId),
             qp_id: Number(qpId),
             set_name: setName,
+            set_type: 'T',
             mode: mode,
             total_questions: Number(totalQuestions),
             status: Number(status),
             exam_duration: Number(examDuration),
-            question_levels: {"E": easyNum, "M": mediumNum, "H": hardNum},
+            question_levels: autoResult.counts,
             question_random: questionRandom ? 1 : 0,
             option_random: optionRandom ? 1 : 0,
             qb_consultation: qbConsultation || 'None',
@@ -185,33 +158,36 @@ export async function POST(req: Request) {
           }
         })
 
-        if(result){
+        await transaction.exam_sets_questions.createMany({
+          data: autoResult.questions.map(question => ({
+            agency_id: agency_id,
+            exam_set_id: examSet.id,
+            question_id: question.id,
+            marks: question.marks,
+            created_by: createdBy
+          }))
+        })
 
-          for (const question of selectedQuestions) {
-            await prisma.exam_sets_questions.create({
-              data: {
-                agency_id: agency_id,
-                exam_set_id: result.id,
-                question_id: question.id,
-                marks: question.marks,  // Use the individual marks here
-                created_by: createdBy
-              }
-            });
-          }
+        return examSet
+      })
 
-          return NextResponse.json({message: 'Exam Set created successfully!'});
-        }else {
-
-          return NextResponse.json({message: 'Exam Set not created!'}, {status: 500});
+      return NextResponse.json({
+        message: 'Exam Set created successfully!',
+        data: {
+          id: result.id,
+          questions: autoResult.questions,
+          totalMarks: autoResult.totalMarks,
+          targetMarks: autoResult.targetMarks
         }
-
-        // return NextResponse.json({message: 'Exam Set for Auto mode is pending!', questions: questions, selectedQuestions: selectedQuestions});
+      })
+    } catch (error) {
+      if (error instanceof AutoExamSetError) {
+        return NextResponse.json({ message: error.message }, { status: error.status })
       }
 
-      return NextResponse.json({message: 'Sum of Easy, Medium and Hard must be equal to Total Questions!', isEqual: isEqual, totalQuestions: totalQuestions, sum: (Number(easy) + Number(medium) + Number(hard))}, {status: 500});
-    }else{
+      console.error('Error creating auto exam set:', error)
 
-      return NextResponse.json({message: 'Total Question is greater then available questions!'}, {status: 500});
+      return NextResponse.json({ message: 'Exam Set not created!' }, { status: 500 })
     }
   }
 }

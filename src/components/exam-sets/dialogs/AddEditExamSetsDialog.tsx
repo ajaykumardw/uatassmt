@@ -41,6 +41,10 @@ import { removeDuplicates } from '@/utils/removeDuplicates'
 
 import TheoryQuestionListTable from '@/views/agency/exam-sets/list/TheoryQuestionsListTable'
 
+import AutoExamSetPreviewTable from '@/views/agency/exam-sets/list/AutoExamSetPreviewTable'
+
+import type { AutoExamSetQuestion, AutoExamSetResult } from '@/libs/autoExamSet'
+
 type AddQPDialogData = InferInput<typeof schema> & {
   selectedQuestions?: number[]
 }
@@ -133,8 +137,11 @@ const AddEditExamSetsDialog = ({ open, examSetId, handleClose, updateExamSetsLis
   const [totalTheoryMarks, setTotalTheoryMarks] = useState(0);
   const [sumOfSelectedQuestionsMarks, setSumOfSelectedQuestionsMarks] = useState(0);
   const [isAutoDisabled, setIsAutoDisabled] = useState(false);
+  const [autoPreview, setAutoPreview] = useState<AutoExamSetResult | null>(null);
+  const [autoPreviewError, setAutoPreviewError] = useState('');
+  const [isGeneratingPreview, setIsGeneratingPreview] = useState(false);
 
-  const getSSCData = async () => {
+  const getSSCData = async (): Promise<SSCType[]> => {
     // Vars
     const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/sectorskills`)
 
@@ -146,9 +153,10 @@ const AddEditExamSetsDialog = ({ open, examSetId, handleClose, updateExamSetsLis
 
     setSscUsers(userData);
 
+    return userData;
   }
 
-  const getExamSetData = async (id: number) => {
+  const getExamSetData = async (id: number, sscList: SSCType[] = sscData) => {
     const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/exam-sets/${id}`)
 
     if(!res.ok){
@@ -159,7 +167,11 @@ const AddEditExamSetsDialog = ({ open, examSetId, handleClose, updateExamSetsLis
 
     if(examSet){
 
-      fetchAllData(examSet.ssc_id, examSet.qp_id);
+      await fetchAllData(examSet.ssc_id, examSet.qp_id, sscList);
+
+      if (examSet.qp?.total_theory_marks) {
+        setTotalTheoryMarks(Number(examSet.qp.total_theory_marks));
+      }
 
       setExamSetData({
         sscId: examSet?.ssc_id ? examSet?.ssc_id.toString() : '',
@@ -196,11 +208,41 @@ const AddEditExamSetsDialog = ({ open, examSetId, handleClose, updateExamSetsLis
         setSelectedQuestion(newSelectedQuestion);
       }
 
+      const autoQuestions: AutoExamSetQuestion[] = examSet.exam_sets_questions
+        .filter((row: any) => row.questions)
+        .map((row: any) => ({
+          id: row.questions.id,
+          question: row.questions.question,
+          marks: Number(row.questions.marks),
+          question_level: row.questions.question_level,
+          pc: (row.questions.pc_questions || []).map((pcRow: any) => pcRow.pc)
+        }))
+
+      const autoCounts = { E: 0, M: 0, H: 0 }
+
+      autoQuestions.forEach(question => {
+        if (question.question_level === 'E') autoCounts.E += 1
+        if (question.question_level === 'M') autoCounts.M += 1
+        if (question.question_level === 'H') autoCounts.H += 1
+      })
+
+      if (examSet.mode === 'Auto' && autoQuestions.length > 0) {
+        setAutoPreview({
+          questions: autoQuestions,
+          targetMarks: Number(examSet.qp?.total_theory_marks || 0),
+          totalMarks: autoQuestions.reduce((sum, question) => sum + question.marks, 0),
+          counts: autoCounts
+        })
+      } else {
+        setAutoPreview(null)
+      }
+
+      setAutoPreviewError('')
     }
   }
 
-  const fetchAllData = async (sscId: number, qpId: number) => {
-    const selectedSSC = sscData.find(ssc => ssc.id === sscId);
+  const fetchAllData = async (sscId: number, qpId: number, sscList: SSCType[] = sscData) => {
+    const selectedSSC = sscList.find(ssc => ssc.id === sscId);
 
     if (selectedSSC) {
 
@@ -253,10 +295,18 @@ const AddEditExamSetsDialog = ({ open, examSetId, handleClose, updateExamSetsLis
 
 
   useEffect(() => {
-    if(open && examSetId){
-      getSSCData();
-      getExamSetData(examSetId)
+    const loadExamSet = async () => {
+      if (open && examSetId) {
+        const sscList = await getSSCData()
+
+        await getExamSetData(examSetId, sscList)
+      } else if (open && !examSetId) {
+        setAutoPreview(null)
+        setAutoPreviewError('')
+      }
     }
+
+    loadExamSet()
   }, [open, examSetId])
 
   const handleSSCChange = async (ssc: string) => {
@@ -269,6 +319,8 @@ const AddEditExamSetsDialog = ({ open, examSetId, handleClose, updateExamSetsLis
     setSelectedQuestions([]);
     setSelectedQuestion({});
     setSumOfSelectedQuestionsMarks(0);
+    setAutoPreview(null);
+    setAutoPreviewError('');
 
     setQPData([]);
 
@@ -286,14 +338,12 @@ const AddEditExamSetsDialog = ({ open, examSetId, handleClose, updateExamSetsLis
   // Function to handle QP change
   const handleQPChange = async (qp: string) => {
 
-    resetField("mode", {defaultValue: ""})
-
-    setMode('');
-
     // Clear previously selected questions when QP changes
     setSelectedQuestions([]);
     setSelectedQuestion({});
     setSumOfSelectedQuestionsMarks(0);
+    setAutoPreview(null);
+    setAutoPreviewError('');
 
     const qpId = Number(qp);
 
@@ -523,104 +573,145 @@ const AddEditExamSetsDialog = ({ open, examSetId, handleClose, updateExamSetsLis
 
 
   useEffect(() => {
+    if (changedMode !== 'Manual') {
+      clearErrors(['totalQuestions']);
+
+      return;
+    }
+
     if(totalTheoryMarks && sumOfSelectedQuestionsMarks){
 
       const isEqual = totalTheoryMarks === sumOfSelectedQuestionsMarks;
 
-      // console.log("sum of marks: ", isEqual, totalTheoryMarks, sumOfSelectedQuestionsMarks, typeof totalTheoryMarks, typeof sumOfSelectedQuestionsMarks);
-
       if(isEqual){
         clearErrors(['totalQuestions']);
       } else {
-
-        // console.log("sum of marks in else: ", isEqual, totalTheoryMarks, sumOfSelectedQuestionsMarks);
-
         setError('totalQuestions', {type: 'custom', message: 'The sum of selected questions marks must equal to Total Theory Marks.'});
       }
 
     }
-  }, [totalTheoryMarks, sumOfSelectedQuestionsMarks])
+  }, [changedMode, totalTheoryMarks, sumOfSelectedQuestionsMarks])
+
+  const handleGenerateAutoPreview = async () => {
+    const values = getValues()
+
+    setAutoPreviewError('')
+
+    if (!values.sscId || !values.qpId) {
+      setAutoPreviewError('Please select SSC and Qualification Pack.')
+
+      return
+    }
+
+    if (isAutoDisabled) {
+      setAutoPreviewError('Please correct the Easy, Medium and Hard question counts.')
+
+      return
+    }
+
+    setIsGeneratingPreview(true)
+
+    try {
+      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/exam-sets/auto/preview`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          sscId: Number(values.sscId),
+          qpId: Number(values.qpId),
+          totalQuestions: Number(values.totalQuestions),
+          easy: Number(values.easy || 0),
+          medium: Number(values.medium || 0),
+          hard: Number(values.hard || 0)
+        })
+      })
+
+      const result = await res.json()
+
+      if (!res.ok) {
+        throw new Error(result.message || 'Failed to generate auto exam set preview.')
+      }
+
+      setAutoPreview(result)
+      setTotalTheoryMarks(Number(result.targetMarks || 0))
+
+      if (Number(result.totalMarks) !== Number(result.targetMarks)) {
+        setAutoPreviewError('Selected questions marks do not match the Total Theory Marks.')
+
+        return
+      }
+
+      toast.success('Auto exam set preview generated successfully!', {
+        hideProgressBar: false
+      })
+    } catch (error) {
+      setAutoPreview(null)
+      setAutoPreviewError(error instanceof Error ? error.message : 'Failed to generate auto exam set preview.')
+
+      toast.error(error instanceof Error ? error.message : 'Failed to generate auto exam set preview.', {
+        hideProgressBar: false
+      })
+    } finally {
+      setIsGeneratingPreview(false)
+    }
+  }
 
   const onSubmit: SubmitHandler<AddQPDialogData> = async (data: AddQPDialogData) => {
     // e.preventDefault();
 
-    setLoading(true)
+    if (changedMode === 'Auto' && !autoPreview) {
+      toast.error('Please generate an Auto exam set preview before submitting.', {
+        hideProgressBar: false
+      })
 
-    data.selectedQuestions = selectedQuestions;
-
-    if (examSetId) {
-
-      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/exam-sets/${examSetId}`, {
-
-        method: 'POST',
-
-        headers: {
-
-          'Content-Type': 'application/json'
-
-        },
-
-        body: JSON.stringify(data)
-
-      });
-
-      if (res.ok) {
-        setLoading(false);
-        handleReset();
-        toast.success('Exam Set is updated successfully!', {
-          hideProgressBar: false
-        });
-        updateExamSetsList();
-      } else {
-        setLoading(false);
-        toast.error('Exam Set not updated. Something went wrong here!', {
-          hideProgressBar: false
-        });
-      }
-
-    } else {
-
-
-      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/exam-sets`, {
-
-        method: 'POST',
-
-        headers: {
-
-          'Content-Type': 'application/json' // Assuming you're sending JSON data
-
-        },
-
-        body: JSON.stringify(data)
-
-      });
-
-
-      if (res.ok) {
-        setLoading(false)
-        handleReset();
-
-        toast.success('New Exam Set created successfully!', {
-          hideProgressBar: false
-        });
-        updateExamSetsList();
-
-      } else {
-        setLoading(false)
-        toast.error('Something went wrong!', {
-          hideProgressBar: false
-        });
-
-      }
+      return
     }
 
-    setSelectedQuestions([]);
-    setSelectedQuestion({});
-    setSumOfSelectedQuestionsMarks(0);
+    setLoading(true)
 
-    setLoading(false)
-    handleReset();
-    handleClose();
+    data.selectedQuestions = changedMode === 'Auto'
+      ? autoPreview?.questions.map(question => question.id) || []
+      : selectedQuestions;
+
+    try {
+      const res = await fetch(
+        examSetId
+          ? `${process.env.NEXT_PUBLIC_API_URL}/exam-sets/${examSetId}`
+          : `${process.env.NEXT_PUBLIC_API_URL}/exam-sets`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify(data)
+        }
+      )
+
+      const result = await res.json().catch(() => null)
+
+      if (!res.ok) {
+        throw new Error(
+          result?.message ||
+          (examSetId ? 'Exam Set not updated. Something went wrong here!' : 'Something went wrong!')
+        )
+      }
+
+      toast.success(
+        examSetId ? 'Exam Set is updated successfully!' : 'New Exam Set created successfully!',
+        {
+          hideProgressBar: false
+        }
+      )
+      updateExamSetsList()
+      handleReset()
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Something went wrong!', {
+        hideProgressBar: false
+      })
+    } finally {
+      setLoading(false)
+    }
   }
 
   const handleReset = () => {
@@ -632,6 +723,8 @@ const AddEditExamSetsDialog = ({ open, examSetId, handleClose, updateExamSetsLis
     setSelectedQuestions([]);
     setSelectedQuestion({});
     setSumOfSelectedQuestionsMarks(0);
+    setAutoPreview(null);
+    setAutoPreviewError('');
 
     setQPData([]);
 
@@ -662,7 +755,17 @@ const AddEditExamSetsDialog = ({ open, examSetId, handleClose, updateExamSetsLis
     }
   }, [totQuestions, theoryQuestions.length]);
 
-  const isDisabled = changedMode === 'Manual' && (selectedQuestions.length !== Number(totQuestions) || totalTheoryMarks !== sumOfSelectedQuestionsMarks);
+  const isDisabled = !changedMode || (
+    changedMode === 'Manual' &&
+    (selectedQuestions.length !== Number(totQuestions) || totalTheoryMarks !== sumOfSelectedQuestionsMarks)
+  ) || (
+    changedMode === 'Auto' &&
+    (
+      !autoPreview ||
+      autoPreview.questions.length !== Number(totQuestions) ||
+      autoPreview.totalMarks !== autoPreview.targetMarks
+    )
+  );
 
   return (
     <Dialog
@@ -767,7 +870,11 @@ const AddEditExamSetsDialog = ({ open, examSetId, handleClose, updateExamSetsLis
                     fullWidth
                     required={true}
                     {...field}
-                    onChange={(e) =>  field.onChange(e)}
+                    onChange={(e) => {
+                      field.onChange(e)
+                      setAutoPreview(null)
+                      setAutoPreviewError('')
+                    }}
                     {...(errors.totalQuestions && { error: true, helperText: errors.totalQuestions.message })}
                     label='Total Questions'
                   />
@@ -789,7 +896,12 @@ const AddEditExamSetsDialog = ({ open, examSetId, handleClose, updateExamSetsLis
                       required={true}
                       disabled={ !( getValues("qpId") && Number(totQuestions) > 0 && Number(totQuestions) <= theoryQuestions.length )}
                       {...field}
-                      onChange={(e) => { field.onChange(e); setMode(e.target.value)}}
+                      onChange={(e) => {
+                        field.onChange(e)
+                        setMode(e.target.value)
+                        setAutoPreview(null)
+                        setAutoPreviewError('')
+                      }}
                       {...(errors.mode && { error: true, helperText: errors.mode.message })}
                     >
                       <MenuItem value='Auto'>Auto</MenuItem>
@@ -904,6 +1016,11 @@ const AddEditExamSetsDialog = ({ open, examSetId, handleClose, updateExamSetsLis
                         fullWidth
                         required={true}
                         {...field}
+                        onChange={(e) => {
+                          field.onChange(e)
+                          setAutoPreview(null)
+                          setAutoPreviewError('')
+                        }}
 
                         // onChange={e => { field.onChange(e); Number(e.target.value) > easyQuestions.length ? (setValue('easy', '0'), setEasyCount('0')) : setEasyCount(e.target.value) }}
 
@@ -925,6 +1042,11 @@ const AddEditExamSetsDialog = ({ open, examSetId, handleClose, updateExamSetsLis
                         fullWidth
                         required={true}
                         {...field}
+                        onChange={(e) => {
+                          field.onChange(e)
+                          setAutoPreview(null)
+                          setAutoPreviewError('')
+                        }}
 
                         // onChange={e => { field.onChange(e); Number(e.target.value) > mediumQuestions.length ? (setValue('medium', '0'), setMediumCount('0')) : setMediumCount(e.target.value) }}
 
@@ -946,6 +1068,11 @@ const AddEditExamSetsDialog = ({ open, examSetId, handleClose, updateExamSetsLis
                         fullWidth
                         required={true}
                         {...field}
+                        onChange={(e) => {
+                          field.onChange(e)
+                          setAutoPreview(null)
+                          setAutoPreviewError('')
+                        }}
 
                         // onChange={e => { field.onChange(e); Number(e.target.value) > hardQuestions.length ? (setValue('hard', '0'), setHardCount('0')) : setHardCount(e.target.value)}}
 
@@ -957,6 +1084,38 @@ const AddEditExamSetsDialog = ({ open, examSetId, handleClose, updateExamSetsLis
                   />
                 </Grid>
               </>
+            }
+            {changedMode === 'Auto' &&
+              <Grid item xs={12}>
+                <div className='flex flex-col gap-4'>
+                  <div className='flex flex-wrap items-center gap-3'>
+                    <Button
+                      type='button'
+                      variant='contained'
+                      onClick={handleGenerateAutoPreview}
+                      disabled={isGeneratingPreview || isAutoDisabled || !getValues('sscId') || !getValues('qpId') || Number(getValues('totalQuestions') || 0) <= 0}
+                      startIcon={isGeneratingPreview ? <CircularProgress size={18} color='inherit' /> : <i className='tabler-refresh' />}
+                    >
+                      {autoPreview ? 'Regenerate Auto Preview' : 'Generate Auto Preview'}
+                    </Button>
+                    {autoPreviewError && <Typography color='error'>{autoPreviewError}</Typography>}
+                  </div>
+                  {autoPreview && (
+                    <>
+                      <div className='flex flex-wrap gap-4'>
+                        <Typography color='primary'>Target Marks {autoPreview.targetMarks}</Typography>
+                        <Typography color={autoPreview.totalMarks === autoPreview.targetMarks ? 'success' : 'error'}>
+                          Selected Marks {autoPreview.totalMarks}
+                        </Typography>
+                        <Typography>
+                          Easy {autoPreview.counts.E} | Medium {autoPreview.counts.M} | Hard {autoPreview.counts.H}
+                        </Typography>
+                      </div>
+                      <AutoExamSetPreviewTable questions={autoPreview.questions} />
+                    </>
+                  )}
+                </div>
+              </Grid>
             }
             <Grid item xs={12}>
               <div className="flex flex-wrap">
