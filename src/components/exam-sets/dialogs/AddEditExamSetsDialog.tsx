@@ -167,7 +167,9 @@ const AddEditExamSetsDialog = ({ open, examSetId, handleClose, updateExamSetsLis
 
     if(examSet){
 
-      await fetchAllData(examSet.ssc_id, examSet.qp_id, sscList);
+      try {
+        await fetchAllData(examSet.ssc_id, examSet.qp_id, sscList);
+      } catch {}
 
       if (examSet.qp?.total_theory_marks) {
         setTotalTheoryMarks(Number(examSet.qp.total_theory_marks));
@@ -296,13 +298,23 @@ const AddEditExamSetsDialog = ({ open, examSetId, handleClose, updateExamSetsLis
 
   useEffect(() => {
     const loadExamSet = async () => {
-      if (open && examSetId) {
-        const sscList = await getSSCData()
+      try {
+        if (open && examSetId) {
+          let sscList = sscData
 
-        await getExamSetData(examSetId, sscList)
-      } else if (open && !examSetId) {
-        setAutoPreview(null)
-        setAutoPreviewError('')
+          try {
+            sscList = await getSSCData()
+          } catch {}
+
+          await getExamSetData(examSetId, sscList)
+        } else if (open && !examSetId) {
+          setAutoPreview(null)
+          setAutoPreviewError('')
+        }
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : 'Failed to fetch Exam Set data', {
+          hideProgressBar: false
+        })
       }
     }
 
