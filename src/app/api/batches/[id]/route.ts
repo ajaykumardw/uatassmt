@@ -141,6 +141,33 @@ export async function GET(
           scheme_code: true
         }
       },
+      training_partner: {
+        select: {
+          id: true,
+          first_name: true,
+          last_name: true,
+          company_name: true,
+          user_name: true
+        }
+      },
+      training_center: {
+        select: {
+          id: true,
+          first_name: true,
+          last_name: true,
+          company_name: true,
+          user_name: true
+        }
+      },
+      assessor: {
+        select: {
+          id: true,
+          first_name: true,
+          last_name: true,
+          company_name: true,
+          user_name: true
+        }
+      }
     }
   })
 

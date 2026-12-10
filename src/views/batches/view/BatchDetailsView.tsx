@@ -244,7 +244,6 @@ const BatchDetailsView = ({ id }: { id: number }) => {
           <InfoItem label='QP Code' value={qp?.qualification_pack_id} />
           <InfoItem label='NSQF Level' value={qp?.nsqf_level} />
           <InfoItem label='Qualification Type' value={qp?.qualification_type} />
-          <InfoItem label='Version' value={qp?.version?.version_name || qp?.version?.version_number} />
           <InfoItem label='Total Marks' value={marks(qp?.total_marks)} />
           <InfoItem label='Theory Marks' value={marks(qp?.total_theory_marks)} />
           <InfoItem label='Practical Marks' value={marks(qp?.total_practical_marks)} />
@@ -282,9 +281,6 @@ const BatchDetailsView = ({ id }: { id: number }) => {
           <InfoItem label='Sub Scheme' value={batch.sub_scheme?.scheme_name} />
           <InfoItem label='Training Partner' value={batch.training_partner?.company_name || userName(batch.training_partner)} />
           <InfoItem label='Training Center' value={batch.training_center?.company_name || batch.training_center?.user_name} />
-          <InfoItem label='Center SPOC Name' value={batch.center_spoc_person_name} />
-          <InfoItem label='Center SPOC Email' value={batch.center_spoc_person_email} />
-          <InfoItem label='Center SPOC Phone' value={batch.center_spoc_person_phone} />
         </SectionCard>
       </Grid>
 
@@ -297,7 +293,6 @@ const BatchDetailsView = ({ id }: { id: number }) => {
             label='Capture Image'
             value={batch.capture_image_in_seconds ? `Yes (every ${batch.capture_image_in_seconds} seconds)` : 'No'}
           />
-          <InfoItem label='Auto Update' value={batch.auto_update === 1 ? 'Enabled' : 'Disabled'} />
           <InfoItem
             label='Theory Exam Set'
             value={
@@ -356,16 +351,6 @@ const BatchDetailsView = ({ id }: { id: number }) => {
               )
             }
           />
-        </SectionCard>
-      </Grid>
-
-      <Grid item xs={12}>
-        <SectionCard title='System Information'>
-          <InfoItem label='Batch ID' value={batch.id} />
-          <InfoItem label='Agency ID' value={batch.agency_id} />
-          <InfoItem label='Created By' value={batch.created_by} />
-          <InfoItem label='Created At' value={dateTime(batch.created_at)} />
-          <InfoItem label='Updated At' value={dateTime(batch.updated_at)} />
         </SectionCard>
       </Grid>
     </Grid>
