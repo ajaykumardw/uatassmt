@@ -13,7 +13,7 @@ import CardHeader from '@mui/material/CardHeader'
 import Button from '@mui/material/Button'
 import Typography from '@mui/material/Typography'
 
-// import IconButton from '@mui/material/IconButton'
+import IconButton from '@mui/material/IconButton'
 
 // import { styled } from '@mui/material/styles'
 
@@ -537,6 +537,13 @@ const CompletedBatchesListTable = ({ tableData, updateBatchList }: { tableData?:
         header: 'Action',
         cell: ({row}) => (
           <div className='flex items-center'>
+            <Link href={getLocalizedUrl(`${isTrainingCenter ? '/training-center/batches' : '/batches'}/view/${row.original.id}`, locale as Locale)} className='flex'>
+              <Tooltip title='View Batch'>
+                <IconButton>
+                  <i className='tabler-eye text-[22px] text-textSecondary' />
+                </IconButton>
+              </Tooltip>
+            </Link>
             <ZipAction batchId={row.original.id} />
             <OptionMenu
               iconClassName='text-[22px] text-textSecondary'

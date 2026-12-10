@@ -43,6 +43,13 @@ export async function GET(
     include: {
       qualification_pack: {
         include: {
+          ssc: {
+            select: {
+              id: true,
+              ssc_code: true,
+              ssc_name: true
+            }
+          },
           version: true,
           nos: {
             include: {

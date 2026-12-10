@@ -14,6 +14,8 @@ export type QPType = {
   qualification_pack_name: string
   nqr_code: string
   nsqf_level: string
+  qualification_type?: string | null
+  sub_sector?: string | null
   version_id: number
   total_marks: number
   total_theory_marks: number

@@ -507,6 +507,11 @@ const TodayBatchesListTable = ({ tableData, updateBatchList }: { tableData?: Bat
         header: 'Action',
         cell: ({row}) => (
           <div className='flex items-center'>
+            <Link href={getLocalizedUrl(`${isTrainingCenter ? '/training-center/batches' : '/batches'}/view/${row.original.id}`, locale as Locale)} className='flex'>
+              <IconButton>
+                <i className='tabler-eye text-[22px] text-textSecondary' />
+              </IconButton>
+            </Link>
             {canEditBatch(row.original) && (
               <Link href={getLocalizedUrl(`${isTrainingCenter ? '/training-center/batches' : 'batches'}/edit/${row.original.id}`, locale as Locale)} className='flex'>
                 <IconButton>

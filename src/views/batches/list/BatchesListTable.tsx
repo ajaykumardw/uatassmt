@@ -782,6 +782,13 @@ const BatchesListTable = ({ tableData, updateBatchList }: { tableData?: BatchesW
                   </CustomIconButton>
                 </Tooltip>
               )}
+              <Link href={getLocalizedUrl(`${isTrainingCenter ? '/training-center/batches' : '/batches'}/view/${row.original.id}`, locale as Locale)} className='flex'>
+                <Tooltip title='View Batch'>
+                  <IconButton>
+                    <i className='tabler-eye text-[22px] text-textSecondary' />
+                  </IconButton>
+                </Tooltip>
+              </Link>
               {canEditBatch(row.original) && (
                 <Link href={getLocalizedUrl(`${isTrainingCenter ? '/training-center/batches' : 'batches'}/edit/${row.original.id}`, locale as Locale)} className='flex'>
                   <IconButton>
